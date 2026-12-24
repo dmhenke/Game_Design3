@@ -5,9 +5,9 @@
   const { BACT, EUK, VIR, UP } = S;
 
   const TASTE = [
-    ['metabolism', 'flagella', 'quorum', 'capsule', 'toxin', 'pilus', 'biofilm', 'crispr'],
-    ['mitochondria', 'cyclin', 'pseudopods', 'chemotaxis', 'lysosomes', 'pellicle', 'meiosis', 'rnai'],
-    ['burst', 'hostjump', 'replicase', 'fibers', 'capsid', 'prophage', 'anticrispr'],
+    ['metabolism', 'flagella', 'quorum', 'capsule', 'toxin', 'pilus', 'biofilm', 'crispr', 'acid', 'base'],
+    ['mitochondria', 'cyclin', 'pseudopods', 'chemotaxis', 'lysosomes', 'pellicle', 'meiosis', 'rnai', 'receptors', 'acid', 'base'],
+    ['burst', 'hostjump', 'replicase', 'fibers', 'capsid', 'anticrispr', 'prophage', 'base', 'acid'],
   ];
 
   function nearest(list, x, y, ok) {
@@ -28,11 +28,11 @@
     if (p.org === BACT) {
       const f = nearest(g.food, x, y);
       if (f) go(f.o, 1);
-      const threat = nearest(g.cells, x, y, c => c.kind === EUK && c.owner !== p.idx);
+      const threat = nearest(g.cells, x, y, c => c.kind === EUK && c.owner !== p.idx && g.line(c).def.hunts !== undefined && (g.line(c).targets & (1 << p.def.cls)));
       if (threat && threat.d < 190 && p.count < 14) go(threat.o, -1.6);
       if (g.actionState(p.idx).mode) g.action(p.idx);
     } else if (p.org === EUK) {
-      const f = nearest(g.food, x, y), b = nearest(g.cells, x, y, c => c.kind === BACT);
+      const f = nearest(g.food, x, y), b = nearest(g.cells, x, y, c => c.kind === BACT && c.owner !== p.idx && (p.targets & (1 << g.line(c).def.cls)));
       if (b && (!f || b.d < f.d * 2)) go(b.o, 1); else if (f) go(f.o, 1);
       const a = g.actionState(p.idx);
       if (a.mode === 2 || (a.mode === 1 && g.rand() < 0.5)) g.action(p.idx);
@@ -45,8 +45,8 @@
     if (m0 && S.MISSIONS[m0.type] === 'mob') { const t = nearest(g.cells, x, y, c => c.mob === p.idx); if (t) go(t.o, 1.2); }
     if (race && p.count > 2) go(m0, 2.5);
     for (const f of g.features) {
-      const d = Math.hypot(f.x - x, f.y - y);
-      if (f.type === S.FEATURE.ACID ? !race && d < f.r + 60 : f.type !== S.FEATURE.SUGAR && d < f.r + 70) {
+      const d = Math.hypot(f.x - x, f.y - y), spill = f.type === S.FEATURE.ACID || f.type === S.FEATURE.BASE;
+      if (spill ? !race && d < f.r + 60 && p.lead && g.exposure(p.lead, f.type) > 0 : f.type !== S.FEATURE.SUGAR && d < f.r + 70) {
         go(f, -1.3);
         const side = p.idx % 2 ? 1 : -1; tx += (f.y - y) / d * side; ty -= (f.x - x) / d * side;   // slide around it
       }
@@ -57,11 +57,11 @@
     const m = Math.hypot(tx, ty) || 1;
     g.setInput(p.idx, tx / m, ty / m);
 
-    // Buy in order of taste, now and then on a whim.
-    const order = TASTE[p.org].map(id => UP[p.org][id]);
-    const want = g.rand() < 0.02 ? order[Math.floor(g.rand() * order.length)] : order.find(u => p.up[u] === Math.min(...order.slice(0, 4).map(v => p.up[v])) && p.up[u] < S.CFG.upgradeMax);
-    const pick = want === undefined ? order.find(u => p.up[u] < S.CFG.upgradeMax) : want;
-    if (pick !== undefined) g.buy(p.idx, pick);
+    // Take the offered mutation it likes best; one in four bots saves up for the stronger one.
+    if (p.offer && (p.rare >= 0 || p.idx % 4 !== 3)) {
+      const order = TASTE[p.org].map(id => UP[p.org][id]);
+      g.buy(p.idx, p.rare >= 0 ? p.rare : p.offer.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]);
+    }
   }
 
   function step(g, dt) {

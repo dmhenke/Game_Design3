@@ -21,11 +21,12 @@
 <main id="home" class="screen">
   <h1>Petri</h1>
   <p class="lead">Lead your lineage. Leave more descendants than anyone else.</p>
-  <div id="orgs" role="radiogroup" aria-label="Choose your organism"></div>
+  <div id="orgs" class="orgs" role="radiogroup" aria-label="Choose your organism"></div>
+  <div id="types" class="types" role="radiogroup" aria-label="Choose your starting type"></div>
   <p id="orgText"></p>
   <div class="fields">
     <input id="name" aria-label="Your name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Your name">
-    <select id="minutes" aria-label="Match length"><option value="2">2 min</option><option value="4">4 min</option><option value="6" selected>6 min</option><option value="10">10 min</option></select>
+    <select id="minutes" aria-label="Match length"><option value="2">2 min</option><option value="4">4 min</option><option value="6">6 min</option><option value="8" selected>8 min</option><option value="10">10 min</option></select>
   </div>
   <button id="solo" class="big">Play now</button>
   <div id="multi" class="row">
@@ -40,7 +41,9 @@
   <h2 id="lobbyCode">····</h2>
   <button id="share">Share invitation link</button>
   <ul id="lobbyList"></ul>
-  <div id="lobbyOrgs" role="radiogroup" aria-label="Choose your organism"></div>
+  <div id="lobbyOrgs" class="orgs" role="radiogroup" aria-label="Choose your organism"></div>
+  <div id="lobbyTypes" class="types" role="radiogroup" aria-label="Choose your starting type"></div>
+  <p id="lobbyText"></p>
   <button id="start" class="big">Start match</button>
   <p id="lobbyNote" role="status"></p>
   <button id="leaveLobby" class="plain">Leave</button>
@@ -55,12 +58,14 @@
   <ol id="board"></ol>
   <div id="left">
     <div id="evo"></div>
-    <button id="shopOpen"><b id="nt">0</b> nucleotides<span id="shopHint">Upgrade</span></button>
+    <button id="shopOpen"><b id="nt">0</b> nucleotides<span id="shopHint">Mutate</span></button>
   </div>
   <div id="mission" hidden><b id="missionText"></b><span id="missionInfo"></span><i><b id="missionBar"></b></i></div>
   <div id="shop" hidden>
-    <header><b>Mutations</b><span id="shopNt"></span><button id="shopClose" aria-label="Close">✕</button></header>
+    <header><b>Choose a mutation</b><span id="shopNt"></span><button id="shopClose" aria-label="Close">✕</button></header>
     <div id="cards"></div>
+    <p id="shopNote"></p>
+    <p id="shopHave"></p>
   </div>
   <p id="tip" role="status"></p>
   <button id="act"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="actRing" cx="50" cy="50" r="45" pathLength="100"/></svg><span id="actText">Divide</span></button>

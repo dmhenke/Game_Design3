@@ -1,6 +1,6 @@
 # Petri
 
-A live multiplayer game for phones, in a Petri dish. Each player starts as one bacterium, one eukaryotic cell, or one virus, leads its growing lineage, and tries to leave more descendants than anyone else. Matches last 2, 4, 6 or 10 minutes, with up to 8 people. Computer players fill a dish that has fewer than 6.
+A live multiplayer game for phones, in a Petri dish. Each player starts as one bacterium, one eukaryotic cell, or one virus, leads its growing lineage, and tries to leave more descendants than anyone else. Matches last 2, 4, 6, 8 or 10 minutes, with up to 8 people. Computer players fill a dish that has fewer than 6.
 
 It is a plain web page with no build step, so it runs in the browser on iPhone and Android.
 
@@ -10,33 +10,71 @@ You steer one marked unit. Its parents and siblings follow loosely and forage on
 
 | | Prokaryote | Eukaryote | Virus |
 |---|---|---|---|
-| Feeds on | Nutrients in the agar | Bacteria, by engulfing them | Nothing |
-| Reproduces by | Binary fission, automatic after 3 nutrients | Mitosis, or mating with another lineage's eukaryote | Infecting a eukaryote and bursting it; bacteria too after the Host jump mutation |
+| Feeds on | Nutrients in the agar | Its prey classes, by engulfing them; algae also use light | Nothing |
+| Reproduces by | Binary fission, automatic after about 3 nutrients | Mitosis, or mating with another lineage's eukaryote | Infecting a host and bursting it |
 | Round button | Conjugate: recruit wild bacteria, or copy a gene from a rival colony | Divide or Mate | Burst now, or wait for more copies |
-| Weak against | Being engulfed, copper, infection after Host jump | Toxin from a swarm, infection | Decay outside a host, copper, CRISPR and RNA interference |
+| Life cycle | Newborn, adult, division; Bacillus can form a spore | Newborn, adult, division or mating | Virion, infection, ripening, burst |
+
+### Starting types
+
+Every cell belongs to one of four classes. A type attacks only its target classes; other cells it just bumps into.
+
+| Type | Class | Targets | Strength | Weakness |
+|---|---|---|---|---|
+| E. coli | Gram-negative | Gram-negative | Fastest bacterium | No special defense |
+| Staph | Gram-positive | Protozoa | Takes less damage | Slow swimmer |
+| Bacillus | Gram-positive | Gram-positive | Becomes a spore once instead of dying | Needs more food |
+| Acidophile | Gram-negative | Algae | Immune to acid | Base harms it more |
+| Amoeba | Protozoa | All bacteria, algae | Widest diet | Slow |
+| Ciliate | Protozoa | All bacteria | Fastest eukaryote | Low health |
+| Green alga | Algae | Gram-negative | Energy from light | Slow |
+| Diatom | Algae | Gram-positive | Glass shell, some light | Slowest |
+| T4 phage | Virus | Gram-negative | Quick bursts | |
+| Staph phage | Virus | Gram-positive | An infected host may divide first | |
+| Algal virus | Virus | Algae | Lasts longer outside | |
+| Giant virus | Virus | Protozoa | Lasts longest outside | Slowest virus |
+
+### Speed, replication, and hardiness
+
+| | Virus | Prokaryote | Eukaryote |
+|---|---|---|---|
+| Movement | Fastest | Middle | Slowest |
+| Shortest generation | About 4 to 6 seconds | About 6 seconds | About 12 seconds |
+| Harm from acid, base, copper, drying, and brine | Most | Less | Less |
+
+The order holds for every pair of starting types; the tests check it. Mutations can narrow or reverse a gap during a match.
+
+### Recognition
+
+- Cells that a virus can infect can also recognize it, and may digest it on contact.
+- Every other cell sees that virus only as a faint shimmer. They collide, and the virus scratches the cell. The Pattern receptors mutation lets a eukaryote see and digest such viruses.
+- Viruses cannot harm each other, but a cell that is already infected is closed to every other virus.
 
 ## Nucleotides, mutations, and missions
 
-Nucleotides (A, C, G, T) are the currency. They drift in the dish and spill from dead cells. Missions pay more: race through an acid spill to a finish ring, clear a marked mob, reproduce or feed a set number of times, or gather nucleotides. They buy mutations, which have three levels each and reset every match. Solo play pauses while the mutation list is open; a shared match does not.
+Nucleotides (A, C, G, T) are the currency. They drift in the dish and spill from dead cells, and missions pay more. Once a player can afford a mutation, three are drawn to choose from. A player who saves 2.5 times the price also gets a fourth, picked at random, with 1.5 times the benefit at the normal cost. Every mutation has a benefit and a drawback, both shown on its card. The price rises with each purchase, and everything resets after the match. Solo play pauses while the choice is open; a shared match does not.
 
 ## The dish
 
-There are only four or five features, at least 400 units apart.
+There are at most five features, at least 380 units apart.
 
 | Feature | Effect |
 |---|---|
-| Acid spill | Harms everything that crosses it |
+| Acid spill, base spill | Degrade every cell and virus that is not resistant |
 | Sugar crystal | Solid; keeps shedding nutrients |
-| Copper crystal | Solid; kills bacteria and inactivates viruses that touch it, and harms eukaryotes less |
-| Salt crystal | Solid; the brine around it halves speed |
+| Copper crystal | Solid; inactivates viruses fastest, then kills bacteria, and harms eukaryotes little |
+| Salt crystal | Solid; the brine around it halves speed, and slows viruses more |
 
-Wild strains carry the same mutations that players buy. Bacteria: Drifter (none), Capsule, CRISPR, Toxin, Spore. Eukaryotes: Alga (none), Amoeba (hunts), Diatom (hard shell), Ciliate (fast, hunts, RNA interference). Mutant strains become more common as the match goes on. In the last third of a match the agar dries from the edge inward.
+Wild cells are the same types that players choose from. Some strains carry mutations such as CRISPR, a capsule or RNA interference, and these become more common as the match goes on. In the last third of a match the agar dries from the edge inward.
 
 ### Where the biology is simplified
 
-- Virions drift where the player steers. Real virions have no propulsion and move by diffusion.
-- One virus can go from eukaryotes to bacteria with Host jump. No known virus infects both.
-- Times are compressed: a full burst takes about 6 or 7 seconds here.
+- Virions drift where the player steers, and faster than cells swim. Real virions have no propulsion and move by diffusion.
+- Viruses are the most fragile here by design. Many real capsids survive drying or acid better than bacteria do.
+- Host jump can take a virus from bacteria to eukaryotes or back. No known virus infects both.
+- Real hosts recognize viruses by many routes, and bacteria do not feed on them. Here recognition follows the host class, and digesting a virus gives a little energy.
+- Toxin targets are simplified to one class per type.
+- Times are compressed: a full burst takes about 4 to 5 seconds here.
 - Mating gives one offspring and may copy one mutation from the partner, in place of full meiosis and syngamy.
 - Any lineage can spend nucleotides on a chosen mutation. Real mutations are random, and selection does the choosing.
 

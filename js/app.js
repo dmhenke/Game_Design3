@@ -2,13 +2,13 @@
 (function () {
   'use strict';
   const S = self.PetriSim, Bots = self.PetriBots, Proto = self.PetriProtocol, Net = self.PetriNet, Render = self.PetriRender, Sound = self.PetriAudio;
-  const { BACT, EUK, VIR, EV, UPGRADES, MISSIONS } = S;
+  const { BACT, EUK, VIR, EV, UPGRADES, MISSIONS, TYPES, CLASSES } = S;
   const $ = id => document.getElementById(id);
   const TICK = 1 / 30, SEATS = 6;
   const ORG = [
-    { name: 'Bacterium', kind: 'Prokaryote', text: 'Fast and fragile. Soak up nutrients and divide by binary fission, on its own. Conjugate to recruit wild bacteria and pick up their genes.' },
-    { name: 'Amoeba', kind: 'Eukaryote', text: 'Big and slow. Engulf bacteria, then divide by mitosis. Or mate with another eukaryote, and take over one of its mutations.' },
-    { name: 'Virus', kind: 'Virus', text: 'Cannot eat or divide. Infect a eukaryote before you decay, then burst it: waiting releases more copies. Bacteria need the Host jump mutation.' },
+    { kind: 'Prokaryote', text: 'Absorb nutrients and divide by fission. ' },
+    { kind: 'Eukaryote', text: 'Engulf prey, then divide by mitosis, or mate. ' },
+    { kind: 'Virus', text: 'Infect a host before you decay, then burst it. ' },
   ];
   const BOT_NAMES = ['Agar', 'Biofilm Bob', 'Lysa', 'Plasmo', 'Cilia', 'Vacuole', 'Mito', 'Phage Fay'];
   const store = {
@@ -16,10 +16,11 @@
     set(k, v) { try { localStorage.setItem('petri.' + k, v); } catch (e) { /* storage may be blocked */ } },
   };
   const cleanName = s => String(s || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 12) || 'Player';
-  const cleanOrg = o => (o === 1 || o === 2 ? o : 0);
+  const cleanOrg = o => (o === 1 || o === 2 ? o : 0), cleanType = t => (t === 1 || t === 2 || t === 3 ? t : 0);
+  const typeName = m => TYPES[cleanOrg(m.org)][cleanType(m.type)].name;
 
   const view = new Render.View($('dish'));
-  let org = cleanOrg(+store.get('org', '1')), session = null, attract = null;
+  let org = cleanOrg(+store.get('org', '1')), type = cleanType(+store.get('type', '0')), session = null, attract = null;
   const input = { x: 0, y: 0 };
 
   /* ================= match feed: snapshots in, smooth frames out ================= */
@@ -57,7 +58,7 @@
   class HostSession {
     constructor(minutes, online) {
       this.minutes = minutes; this.online = online; this.code = ''; this.game = null; this.state = 'lobby';
-      this.members = [{ me: true, name: cleanName($('name').value), org, slot: 0 }];
+      this.members = [{ me: true, name: cleanName($('name').value), org, type, slot: 0 }];
       this.seq = 0; this.timer = null; this.net = null; this.paused = false;
       if (online) {
         this.net = Net.host({
@@ -68,7 +69,7 @@
       }
     }
     join(link) {
-      const m = { link, name: 'Player', org: 0, slot: -1, ready: false, view: { w: 700, h: 700 }, inSeq: -1, heard: performance.now(), events: [] };
+      const m = { link, name: 'Player', org: 0, type: 0, slot: -1, ready: false, view: { w: 700, h: 700 }, inSeq: -1, heard: performance.now(), events: [] };
       return {
         message: o => this.receive(m, o),
         close: () => {
@@ -86,12 +87,12 @@
       if (o.t === 'hello' && !m.ready) {
         if (o.v !== Proto.VERSION) { m.link.send({ t: 'refused', text: 'This match runs a different version of Petri. Reload the page on both phones.' }); return; }
         if (this.members.length >= S.CFG.maxPlayers) { m.link.send({ t: 'refused', text: 'This match is full.' }); return; }
-        m.ready = true; m.name = cleanName(o.name); m.org = cleanOrg(o.org);
+        m.ready = true; m.name = cleanName(o.name); m.org = cleanOrg(o.org); m.type = cleanType(o.type);
         this.members.push(m);
         if (this.state === 'play') this.seatLate(m);
         this.lobby();
       } else if (!m.ready) return;
-      else if (o.t === 'org') { m.org = cleanOrg(o.org); this.lobby(); }
+      else if (o.t === 'org') { m.org = cleanOrg(o.org); m.type = cleanType(o.type); this.lobby(); }
       else if (o.t === 'in' && p) {
         if (!(o.n > m.inSeq)) return;
         m.inSeq = o.n; p.bot = false;
@@ -105,25 +106,25 @@
       const taken = new Set(this.members.map(x => x.slot));
       const free = this.game.players.find(p => p.bot && !taken.has(p.idx));
       if (!free) return;
-      this.game.replacePlayer(free.idx, { name: m.name, org: m.org });
+      this.game.replacePlayer(free.idx, { name: m.name, org: m.org, type: m.type });
       m.slot = free.idx; m.inSeq = -1;
       feed.names[m.slot] = m.name;
       this.members.forEach(x => x.link && x.slot >= 0 && x.link.send({ t: 'names', names: feed.names }));
       m.link.send({ t: 'start', names: feed.names });
     }
     lobby() {
-      const list = this.members.map(m => ({ name: m.name, org: m.org }));
+      const list = this.members.map(m => ({ name: m.name, org: m.org, type: m.type }));
       this.members.forEach((m, i) => m.link && m.link.send({ t: 'lobby', n: ++this.seq, list, you: i, minutes: this.minutes, playing: this.state === 'play' }));
       if (this.state === 'lobby' && this.online) showLobby({ code: this.code, list, you: 0, host: true, minutes: this.minutes });
     }
-    setOrg(o) { this.members[0].org = o; this.lobby(); }
+    setOrg() { this.members[0].org = org; this.members[0].type = type; this.lobby(); }
     start() {
-      const players = this.members.map((m, i) => { m.slot = i; m.inSeq = -1; m.events = []; return { name: m.name, org: m.org }; });
+      const players = this.members.map((m, i) => { m.slot = i; m.inSeq = -1; m.events = []; return { name: m.name, org: m.org, type: m.type }; });
       const count = [0, 0, 0];
       players.forEach(p => count[p.org]++);
       for (let i = players.length; i < SEATS; i++) {                 // fill up with computer players, evening out the organisms
         const o = count.indexOf(Math.min(...count));
-        count[o]++; players.push({ name: BOT_NAMES[i], org: o, bot: true });
+        count[o]++; players.push({ name: BOT_NAMES[i], org: o, type: Math.floor(Math.random() * 4), bot: true });
       }
       this.game = new S.Game({ seed: (Math.random() * 2 ** 32) >>> 0, duration: this.minutes * 60, players });
       this.state = 'play'; this.acc = 0; this.ticks = 0; this.last = performance.now(); this.paused = false;
@@ -175,7 +176,7 @@
     constructor(code) {
       this.code = code; this.link = null; this.n = 0; this.lobbySeq = -1; this.playing = false; this.ended = false;
       this.net = Net.join(code, {
-        open: link => { this.link = link; link.send({ t: 'hello', v: Proto.VERSION, name: cleanName($('name').value), org }); },
+        open: link => { this.link = link; link.send({ t: 'hello', v: Proto.VERSION, name: cleanName($('name').value), org, type }); },
         message: o => this.receive(o),
         binary: buf => { if (this.playing) feed.push(buf); },
         close: () => { leave(); note('homeNote', 'The host left, so the match ended.'); },
@@ -203,7 +204,7 @@
       if (quiet > 20000) { leave(); note('homeNote', 'Lost the connection to the host.'); }
       else if (quiet > 2500) hud.tip('Waiting for the host\'s phone…', 1);
     }
-    setOrg(o) { if (this.link) this.link.send({ t: 'org', org: o }); }
+    setOrg() { if (this.link) this.link.send({ t: 'org', org, type }); }
     act() { this.link.send({ t: 'act' }); }
     buy(u) { this.link.send({ t: 'buy', u }); }
     again() { this.ended = false; if (this.info) showLobby(this.info); }
@@ -224,24 +225,40 @@
   }
   function startPlaying(delay) { note('homeNote', ''); feed.reset(delay); show('hud'); lockScreen(); Sound.play('start'); }
 
-  function orgPicker(box, onPick) {
-    box.textContent = '';
-    ORG.forEach((o, i) => {
-      const b = document.createElement('button'), c = document.createElement('canvas'), s = document.createElement('span');
-      b.type = 'button'; b.className = 'org'; b.setAttribute('role', 'radio'); b.dataset.org = i;
-      c.width = 200; c.height = 160;
-      const g = c.getContext('2d');
-      g.translate(100, 80); if (i !== EUK) g.rotate(-0.5);
-      Render.organism(g, i, i === EUK ? 58 : i === BACT ? 36 : 44, Render.COLORS[[1, 2, 0][i]], [i === BACT ? 1 : 0, i === VIR ? 0 : 1, 0, 0, 0, 0, 0, 0], 0.4, 2, 0.3);
-      s.textContent = o.kind;
-      b.append(c, s);
-      b.onclick = () => { org = i; store.set('org', i); syncOrg(); onPick && onPick(i); };
-      box.append(b);
-    });
+  function portrait(kind, t, w, h) {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = w; c.height = h;
+    g.translate(w / 2, h / 2);
+    if (kind !== EUK || t) g.rotate(-0.4);
+    Render.organism(g, kind, t, h * (kind === EUK ? 0.36 : kind === BACT ? 0.24 : 0.28), Render.COLORS[[1, 2, 0][kind]], null, 0.4, 2, 0.3);
+    return c;
   }
-  function syncOrg() {
-    document.querySelectorAll('.org').forEach(b => b.setAttribute('aria-checked', +b.dataset.org === org));
-    $('orgText').textContent = ORG[org].text;
+  /* Two rows: the organism, then its four starting types. */
+  function orgPicker(orgBox, typeBox, onPick) {
+    const button = (cls, name, canvas, value) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = cls; b.setAttribute('role', 'radio'); b.dataset.value = value;
+      b.append(canvas, span(name));
+      return b;
+    };
+    const pick = () => { store.set('org', org); store.set('type', type); document.querySelectorAll('.orgs').forEach(b => b.sync()); if (onPick) onPick(); };
+    orgBox.replaceChildren(...ORG.map((o, i) => {
+      const b = button('org', o.kind, portrait(i, 0, 200, 124), i);
+      b.onclick = () => { if (org !== i) { org = i; type = 0; } pick(); };
+      return b;
+    }));
+    orgBox.sync = () => {
+      orgBox.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', +b.dataset.value === org));
+      typeBox.replaceChildren(...TYPES[org].map((t, i) => {
+        const b = button('', t.name, portrait(org, i, 130, 76), i);
+        b.setAttribute('aria-checked', i === type);
+        b.onclick = () => { type = i; pick(); };
+        return b;
+      }));
+      const t = TYPES[org][type];
+      $('orgText').textContent = $('lobbyText').textContent = ORG[org].text + t.plus + ' ' + t.minus;
+    };
+    orgBox.sync();
   }
   const dot = i => { const d = document.createElement('span'); d.className = 'dot'; d.style.background = Render.color(i); return d; };
   const span = (t, cls) => { const e = document.createElement('span'); e.textContent = t; if (cls) e.className = cls; return e; };
@@ -252,7 +269,7 @@
     $('share').disabled = !o.code;
     $('lobbyList').replaceChildren(...o.list.map((m, i) => {
       const li = document.createElement('li');
-      li.append(dot(i), span(cleanName(m.name) + (i === o.you ? ' (you)' : '')), span(ORG[cleanOrg(m.org)].kind));
+      li.append(dot(i), span(cleanName(m.name) + (i === o.you ? ' (you)' : '')), span(typeName(m)));
       return li;
     }));
     $('start').hidden = !o.host; $('start').disabled = !o.code;
@@ -270,7 +287,7 @@
     $('endList').replaceChildren(...st.map(p => {
       const li = document.createElement('li');
       if (p.idx === you) li.className = 'me';
-      li.append(dot(p.idx), span(cleanName(p.name)), span(`${ORG[p.org].kind}, ${p.score}`));
+      li.append(dot(p.idx), span(cleanName(p.name)), span(`${typeName(p)}, ${p.score}`));
       return li;
     }));
     $('again').textContent = session && (session.online || !host) ? 'Back to lobby' : 'Play again';
@@ -281,7 +298,7 @@
   function startAttract() {
     if (attract) return;
     const names = BOT_NAMES.slice(0, 6);
-    attract = { g: new S.Game({ seed: (Math.random() * 1e9) | 0, duration: 600, players: names.map((name, i) => ({ name, org: (i + 1) % 3, bot: true })) }), acc: 0, seq: 0, a: null, b: null };
+    attract = { g: new S.Game({ seed: (Math.random() * 1e9) | 0, duration: 600, players: names.map((name, i) => ({ name, org: (i + 1) % 3, type: Math.floor(Math.random() * 4), bot: true })) }), acc: 0, seq: 0, a: null, b: null };
     view.reset();
   }
   function drawAttract(dt, now) {
@@ -298,15 +315,15 @@
 
   /* ================= in-match display ================= */
   const hud = {
-    tipUntil: 0, wasDead: false, seen: {}, up: null, bought: {}, shopKey: '', last: null, missionType: -1,
-    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.missionType = -1; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = 0; },
+    tipUntil: 0, wasDead: false, seen: {}, up: null, bought: {}, shopKey: '', offerKey: '', last: null, openAt: 0,
+    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.offerKey = ''; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = 0; },
     tip(text, secs) { $('tip').textContent = text; this.tipUntil = performance.now() + (secs || 5) * 1000; },
     once(key, text, secs) { if (!this.seen[key]) { this.seen[key] = 1; this.tip(text, secs); return true; } return false; },
     event(e, s) {
       const mine = e.o === s.me, near = Math.abs(e.x - s.cx) < 420 && Math.abs(e.y - s.cy) < 420;
       view.effect(e, mine);
       if (!mine && !near) return;
-      const name = ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin'][e.k];
+      const name = ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin', 'digest', ''][e.k];
       if (mine && e.k === EV.LEAD) this.once('lead', 'Your unit died. You now lead its closest relative.', 4);
       if (mine && e.k === EV.MISSION) this.tip('Mission complete', 2.5);
       if (name && (mine || e.k === EV.LYSIS)) Sound.play(name);
@@ -317,7 +334,7 @@
       const drying = s.wetR < S.CFG.dishR - 1;
       $('phase').textContent = drying ? 'Agar is drying' : '';
       $('clock').className = left <= 30 ? 'late' : '';
-      $('evo').textContent = org === VIR ? `${me.count} virions, ${me.hosts} hosts` : `${me.count} ${me.count === 1 ? 'cell' : 'cells'}`;
+      $('evo').textContent = org === VIR ? `${me.count} ${me.count === 1 ? 'virion' : 'virions'}, ${me.hosts} ${me.hosts === 1 ? 'host' : 'hosts'}` : `${me.count} ${me.count === 1 ? 'cell' : 'cells'}`;
       this.last = s;
       this.action(s, org); this.money(s, org); this.mission(s, org); this.genes(s, org); this.tips(s, org, me, drying);
       if (performance.now() - (this.boardAt || 0) > 400) { this.boardAt = performance.now(); this.board(s); }
@@ -339,52 +356,61 @@
       $('act').className = s.mode === 2 ? 'ready mate' : s.mode ? 'ready' : '';
       $('actRing').style.strokeDasharray = `${Math.round(s.frac * 100)} 100`;
     },
-    prices(s, org) { return UPGRADES[org].map((_, u) => { const l = s.players[s.me].up[u]; return l < S.CFG.upgradeMax ? S.CFG.price[l] : Infinity; }); },
     money(s, org) {
-      const can = this.prices(s, org).some(p => p <= s.nt);
-      $('nt').textContent = s.nt;
-      $('shopOpen').className = can ? 'can' : '';
-      if (can) this.once('shop', 'You can afford a mutation. Tap the green button.', 4);
+      const open = s.offer.length > 0;
+      $('nt').textContent = open ? s.nt : `${s.nt}/${s.price}`;
+      $('shopHint').textContent = s.rare >= 0 ? 'Rare mutation!' : 'Choose a mutation';
+      $('shopOpen').className = open ? (s.rare >= 0 ? 'can rare' : 'can') : '';
+      if (open) this.once('shop', 'You can afford a mutation. Tap the green button, or save up for a rare one.', 5);
+      if (s.rare >= 0) this.once('rare', 'Your savings revealed a rare, stronger mutation', 4);
       if (!$('shop').hidden) this.fillShop(s, org);
+      // In solo play the choice opens by itself, once per draw; in a shared match it waits for a tap.
+      const key = s.offer.join() + ':' + s.rare;
+      if (key !== this.offerKey) {
+        this.offerKey = key;
+        if (open && session && session.members && !session.online && $('shop').hidden) this.shop(true);
+      }
     },
-    /* Solo play waits while the shop is open; a shared match goes on. */
+    /* Solo play waits while the choice is open; a shared match goes on. */
     shop(open) {
-      $('shop').hidden = !open; this.shopKey = '';
+      if (open && !this.last) return;
+      $('shop').hidden = !open; this.shopKey = ''; this.openAt = performance.now();
       if (session && session.members && !session.online) session.paused = open;
-      if (open && this.last) this.fillShop(this.last, myOrg(this.last));
+      if (open) this.fillShop(this.last, myOrg(this.last));
     },
     fillShop(s, org) {
-      const have = s.players[s.me].up, key = org + ':' + have + ':' + s.nt;
+      const have = s.players[s.me].up, key = [org, have, s.nt, s.offer, s.rare].join(':');
       if (key === this.shopKey) return;
       this.shopKey = key;
-      $('shopNt').textContent = s.nt + ' nucleotides';
-      const price = this.prices(s, org), box = $('cards');
-      if (box.children.length !== price.length || box.dataset.org !== String(org)) {     // build once, then only update, so taps are never lost
-        box.dataset.org = org;
-        box.replaceChildren(...UPGRADES[org].map((def, u) => {
-          const b = document.createElement('button'), h = document.createElement('b'), bar = document.createElement('i');
+      $('shopNt').textContent = `${s.nt} saved, costs ${s.price}`;
+      const box = $('cards'), draw = [org, s.offer, s.rare, have].join(':');
+      if (box.dataset.draw !== draw) {                            // rebuild only for a new draw, so taps are never lost
+        box.dataset.draw = draw;
+        box.replaceChildren(...s.offer.concat(s.rare >= 0 ? [s.rare] : []).map(u => {
+          const def = UPGRADES[org][u], rare = u === s.rare, b = document.createElement('button'), h = document.createElement('b'), bar = document.createElement('i');
           h.textContent = def.name;
-          for (let k = 0; k < S.CFG.upgradeMax; k++) bar.append(document.createElement('u'));
-          b.append(h, document.createElement('em'), span(def.text), bar);
-          b.onclick = () => choose(u);
+          for (let k = 0; k < S.CFG.upgradeMax; k++) { const q = document.createElement('u'); if (k < have[u]) q.className = 'on'; bar.append(q); }
+          if (rare) b.className = 'rare';
+          const tag = document.createElement('em');
+          tag.textContent = rare ? (UPGRADES[org][u].id === 'hostjump' ? 'Rare: 2 classes' : 'Rare: 1.5× benefit') : have[u] ? 'Next level' : 'New';
+          b.append(h, tag, span('+ ' + def.text, 'pro'), span('− ' + def.minus, 'con'), bar);
+          b.onclick = () => { if (performance.now() - this.openAt > 350) choose(u); };     // ignore a thumb already on its way down
           return b;
         }));
       }
-      [...box.children].forEach((b, u) => {
-        b.disabled = !(price[u] <= s.nt);
-        b.querySelector('em').textContent = price[u] === Infinity ? 'Max' : price[u];
-        b.querySelectorAll('u').forEach((q, k) => { q.className = k < have[u] ? 'on' : ''; });
-      });
+      $('shopNote').textContent = !s.offer.length ? `Collect ${s.price} nucleotides to draw three mutations.`
+        : s.rare >= 0 ? '' : `Or close this and save: at ${Math.ceil(S.CFG.rareAt * s.price)} nucleotides, a stronger random mutation joins the choice.`;
+      const owned = UPGRADES[org].map((d, u) => (have[u] ? `${d.name} ${have[u]}` : '')).filter(Boolean);
+      $('shopHave').textContent = owned.length ? 'You have: ' + owned.join(', ') : '';
     },
     mission(s, org) {
       const m = s.mission;
       $('mission').hidden = !m;
       if (!m) { this.missionType = -1; return; }
       const name = MISSIONS[m.type];
-      const mobKind = s.players[s.me].up[S.UP[VIR].hostjump] ? 'bacteria' : 'algae';
-      $('missionText').textContent = name === 'race' ? (m.touched ? 'Now reach the finish' : 'Race through the acid to the finish')
-        : name === 'mob' ? (org === VIR ? `Infect ${m.goal} of the marked ${mobKind}` : `Clear ${m.goal} of the marked bacteria`)
-          : name === 'gather' ? `Collect ${m.goal} nucleotides` : [`Divide ${m.goal} times`, `Engulf ${m.goal} bacteria`, `Burst ${m.goal} hosts`][org];
+      $('missionText').textContent = name === 'race' ? (m.touched ? 'Now reach the finish' : 'Race through the spill to the finish')
+        : name === 'mob' ? (org === VIR ? `Infect ${m.goal} of the marked cells` : `Clear ${m.goal} of the marked cells`)
+          : name === 'gather' ? `Collect ${m.goal} nucleotides` : [`Divide ${m.goal} times`, `Engulf ${m.goal} cells`, `Burst ${m.goal} hosts`][org];
       $('missionInfo').textContent = `${m.goal > 1 ? m.n + ' of ' + m.goal + ', ' : ''}${m.left} s left, reward ${m.reward}`;
       $('missionBar').style.width = Math.round(100 * Math.min(1, m.n / m.goal)) + '%';
     },
@@ -403,18 +429,20 @@
       if (performance.now() < this.tipUntil) return;
       if ($('tip').textContent) $('tip').textContent = '';
       const near = s.features.find(f => Math.hypot(f.x - s.cx, f.y - s.cy) < f.r + 190);
-      if (near && this.once('f' + near.type, ['Acid burns everything that crosses it. Swim fast, or go around.', 'Sugar crystal: it keeps shedding nutrients.', 'Copper crystal: deadly to bacteria and viruses that touch it.', 'Salt crystal: the brine around it slows you down.'][near.type], 4)) return;
+      if (near && this.once('f' + near.type, ['Acid degrades you unless you have evolved resistance.', 'Sugar crystal: it keeps shedding nutrients.', 'Copper crystal: deadly to bacteria and viruses that touch it.', 'Salt crystal: the brine around it slows you down.', 'Base degrades you unless you have evolved resistance.'][near.type], 4)) return;
       if (drying && this.once('dry', 'The agar is drying out. Stay inside the red line.', 5)) return;
       if (this.once('move', matchMedia('(pointer:coarse)').matches ? 'You lead the marked cell. Drag anywhere to swim, and your relatives follow.' : 'You lead the marked cell. Use the arrow keys or drag; press Space for the round button.', 5)) return;
+      const mask = S.targetsOf(org, me.type, me.up), foes = CLASSES.filter((_, c) => mask & (1 << c)).join(', ').replace(/, ([^,]*)$/, ' and $1');
       if (org === BACT) {
+        if (this.once('b0', `Your toxins hurt ${foes}, ringed in white. A red ring marks danger.`, 6)) return;
         if (this.once('b1', 'Swim over the amber nutrients. Three of them, and you divide.', 5)) return;
         if (s.mode === 1 && this.once('b2', 'Wild bacteria nearby: conjugate to share your plasmid and recruit them', 5)) return;
       } else if (org === EUK) {
-        if (this.once('e1', 'Engulf bacteria to store energy. Gray and tan ones are wild.', 5)) return;
+        if (this.once('e1', `Engulf ${foes}, ringed in white. A red ring marks danger.`, 5)) return;
         if (s.mode === 1 && this.once('e2', 'Enough energy: press Divide for mitosis', 5)) return;
         if (s.mode === 2 && this.once('e3', 'Another eukaryote is close: press Mate for an offspring, and maybe one of its mutations', 5)) return;
       } else {
-        if (this.once('v1', 'Touch an alga or amoeba to infect it. Outside a host, you decay.', 5)) return;
+        if (this.once('v1', `Infect ${foes}, ringed in white. Other cells can barely see you, but you bump into them.`, 5)) return;
         if (me.hosts && this.once('v2', 'Copies are building up. Burst now, or wait for more.', 5)) return;
       }
     },
@@ -428,10 +456,11 @@
   }
   function choose(u) {
     const s = hud.last;
-    if (!session || !s || !(hud.prices(s, myOrg(s))[u] <= s.nt)) return;
+    if (!session || !s || !s.offer.length) return;
     hud.bought[u] = (hud.bought[u] || 0) + 1;
     session.buy(u); Sound.play('pick');
     if (session.members && !session.online) session.refresh();
+    hud.shop(false);
   }
   function act() { if (session && session.act) session.act(); if (navigator.vibrate) navigator.vibrate(12); }
 
@@ -477,7 +506,7 @@
     if (DIRS[e.code]) { keys.add(e.code); steerKeys(); e.preventDefault(); }
     else if (e.code === 'Space') { if (!e.repeat) act(); e.preventDefault(); }
     else if (e.code === 'KeyE') hud.shop($('shop').hidden);
-    else if (/^Digit[1-8]$/.test(e.code) && !$('shop').hidden) { const b = $('cards').children[+e.code[5] - 1]; if (b) b.click(); }
+    else if (/^Digit[1-4]$/.test(e.code) && !$('shop').hidden) { const b = $('cards').children[+e.code[5] - 1]; if (b) b.click(); }
   });
   addEventListener('keyup', e => { if (keys.delete(e.code)) steerKeys(); });
   addEventListener('blur', () => { if (keys.size) { keys.clear(); steerKeys(); } });
@@ -527,9 +556,8 @@
   addEventListener('resize', () => view.resize());
   $('name').value = store.get('name', '');
   $('name').onchange = () => store.set('name', $('name').value);
-  orgPicker($('orgs'));
-  orgPicker($('lobbyOrgs'), o => session && session.setOrg(o));
-  syncOrg();
+  orgPicker($('orgs'), $('types'));
+  orgPicker($('lobbyOrgs'), $('lobbyTypes'), () => session && session.setOrg());
   if (!Net.available()) {
     $('multi').hidden = true;
     if (self.PETRI_SOLO) { $('homeNote').style.color = 'var(--soft)'; note('homeNote', 'This preview is solo, against computer players.'); }

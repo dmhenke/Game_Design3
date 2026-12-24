@@ -23,11 +23,16 @@ button:disabled{opacity:.5;cursor:default}
 h1{font-size:54px;line-height:1;font-weight:800;letter-spacing:-.02em}
 h2{font-size:34px;line-height:1.1;font-weight:800}
 .lead{color:var(--soft)}
-#orgs,#lobbyOrgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.orgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .org{background:var(--agar);color:var(--ink);padding:6px 4px 10px;min-height:0;border-radius:14px;border:4px solid transparent;font-size:15px;line-height:1.15}
 .org canvas{display:block;width:100%;aspect-ratio:1.25;object-fit:contain}
 .org[aria-checked=true]{border-color:var(--ink);background:#ffe9a8}
-#orgText{min-height:4.2em;font-size:15px}
+.types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.types button{background:#f3eedd;color:var(--ink);border:3px solid transparent;border-radius:12px;padding:2px 2px 6px;min-height:0;font-size:12.5px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.types canvas{width:100%;height:38px;object-fit:contain}
+.types [aria-checked=true]{border-color:var(--ink);background:#ffe9a8}
+.org canvas{height:62px}
+#orgText,#lobbyText{min-height:5.6em;font-size:14.5px;line-height:1.38}
 .fields{display:grid;grid-template-columns:1fr auto;gap:10px}
 input,select{height:48px;border:2px solid var(--ink);border-radius:12px;background:#fff;padding:0 12px;width:100%;user-select:text;-webkit-user-select:text}
 select{width:auto}
@@ -62,22 +67,25 @@ select{width:auto}
 #evo{white-space:nowrap;background:rgba(255,253,244,.86);border-radius:12px;padding:6px 10px;font-size:14px;font-weight:700}
 #shopOpen{min-height:48px;padding:5px 12px 6px;text-align:left;font-size:13px;line-height:1.15;background:rgba(20,51,59,.86)}
 #shopOpen>b{font-size:20px}#shopOpen span{display:none;font-size:14px}
-#shopOpen.can{background:#1d8049}#shopOpen.can span{display:block}
+#shopOpen.can{background:#1d8049}#shopOpen.rare{background:#b85600}#shopOpen.can span{display:block}
 #mission{position:absolute;left:0;right:0;top:calc(178px + var(--t));margin:auto;width:fit-content;max-width:min(340px,calc(100% - 20px));background:var(--tape);border-radius:12px;padding:6px 14px 10px;text-align:center;line-height:1.25;font-size:15px}
 #mission>b{display:block;font-weight:800}#mission span{font-size:14px;font-variant-numeric:tabular-nums}
 #mission i{display:block;height:7px;border-radius:4px;background:#d9cfae;overflow:hidden;margin-top:4px}
 #missionBar{display:block;height:100%;width:0;background:#1d9a55}
 #shop{position:absolute;z-index:2;inset:auto 0 calc(8px + var(--b));margin:auto;width:min(560px,calc(100% - 16px));max-height:calc(100% - 70px - var(--t) - var(--b));overflow-y:auto;background:#e7dfc4;border-radius:18px;padding:10px;pointer-events:auto;touch-action:pan-y;box-shadow:0 10px 40px rgba(6,24,30,.5)}
 #shop header{display:flex;align-items:center;gap:10px;padding:0 4px 8px;font-size:19px}
-#shop header b{font-weight:800}#shopNt{margin-left:auto;font-size:15px;font-weight:700}
+#shop header b{font-weight:800}#shopNt{margin-left:auto;white-space:nowrap;font-size:14px;font-weight:700}
 #shopClose{width:44px;min-height:44px;padding:0}
-#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#cards button{background:var(--tape);color:var(--ink);padding:8px 10px;font-size:14px;font-weight:500;line-height:1.2;text-align:left;display:grid;grid-template-columns:1fr auto;gap:3px 6px;align-content:start;min-height:84px}
-#cards b{font-size:16px;font-weight:800;line-height:1.1}
+#cards{display:grid;gap:8px}
+#cards button{background:var(--tape);color:var(--ink);padding:10px 12px;font-size:15px;font-weight:500;line-height:1.25;text-align:left;display:grid;grid-template-columns:1fr auto;gap:3px 8px;align-content:start}
+#cards button.rare{background:#ffe9a8;box-shadow:inset 0 0 0 3px #f07c00}
+#cards b{font-size:18px;font-weight:800;line-height:1.1}
+#cards .pro{color:#14683a}#cards .con{color:#a81c33}
+#shopNote,#shopHave{margin:8px 4px 0;font-size:14px;line-height:1.35}#shopNote:empty,#shopHave:empty{display:none}
+#shopHave{color:var(--soft)}
 #cards em{font-style:normal;font-weight:800;color:#1d8049}
 #cards span,#cards i{grid-column:1/-1}
 #cards i{display:flex;gap:3px;align-self:end}
-#cards button:disabled{opacity:1;background:#f0e9d4;color:var(--soft)}#cards button:disabled em{color:var(--soft)}
 #cards i u{height:6px;flex:1;border-radius:3px;background:#d9cfae}#cards i u.on{background:#1d9a55}
 #tip{position:absolute;left:0;right:0;bottom:calc(150px + var(--b));margin:auto;width:fit-content;max-width:min(420px,calc(100% - 32px));text-align:center;background:var(--tape);border-radius:12px;padding:8px 16px;font-weight:600;transition:opacity .3s}
 #tip:empty{opacity:0}
@@ -96,12 +104,15 @@ select{width:auto}
   .screen{width:min(720px,calc(100% - 24px - var(--l) - var(--r)));padding:12px 18px;gap:8px}
   #home{display:grid;grid-template-columns:1fr 1fr}#home>*{grid-column:1/-1}#home>#solo{grid-column:1}#home>#multi{grid-column:2;align-items:center}
   #solo,#start{min-height:48px;font-size:18px}#multi button{padding-inline:8px}
-  h1{font-size:28px}#home>.lead{display:none}.org canvas{aspect-ratio:auto}#orgText{min-height:0;font-size:14px}.org canvas{height:64px}
+  #home>h1{display:none}#home>.lead{display:none}.org canvas{aspect-ratio:auto}#orgText,#lobbyText{min-height:0;font-size:13.5px}.org canvas{height:34px}.org{padding:2px 4px 5px}.types canvas{height:26px}
   #mission{top:calc(62px + var(--t));max-width:calc(100% - 380px)}
-  #cards{grid-template-columns:repeat(4,minmax(0,1fr))}#shop{width:calc(100% - 16px - var(--l) - var(--r))}
+  #cards{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}#cards button{grid-template-columns:1fr;font-size:14px}#cards i{align-self:auto}#shop{width:calc(100% - 16px - var(--l) - var(--r))}
   #tip{bottom:calc(14px + var(--b));max-width:calc(100% - 300px)}
 }
+@media (max-height:620px) and (orientation:portrait){
+  #home>.lead{display:none}h1{font-size:38px}.org canvas{height:48px}
+}
 @media (max-width:350px){
-  .org{font-size:12.5px}h1{font-size:42px}.screen{padding:14px;gap:9px}#orgText{font-size:14px}#multi button{font-size:14px;padding-inline:8px}#code{padding:0 6px}
+  .org{font-size:12.5px}h1{font-size:42px}.screen{padding:14px;gap:9px}#orgText{font-size:13.5px}.types button{font-size:11px}#multi button{font-size:14px;padding-inline:8px}#code{padding:0 6px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}button:active{transform:none}}

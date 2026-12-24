@@ -1,10 +1,11 @@
 /* Canvas drawing: the dish, the cells, and effects. */
 (function (root) {
   'use strict';
-  const S = root.PetriSim, { BACT, EUK, VIR, EV, UP, CFG, STRAINS, FEATURE } = S;
+  const S = root.PetriSim, { BACT, EUK, VIR, EV, UP, CFG, STRAINS, TYPES, FEATURE } = S;
   const INK = '#1c2b33', TAU = Math.PI * 2;
   const COLORS = ['#e0304a', '#1f6fd1', '#1d9a55', '#f07c00', '#8433c9', '#00a3a8', '#d6409f', '#7a5230'];
-  const WILD = [['#b8a27a', '#8f9aa8', '#a58fb5', '#b5907a', '#9c9a6e'], ['#8fb26a', '#a9a08c', '#86a9a6', '#b39a86']];
+  // Wild colors by type. Gram-negatives are pinkish and Gram-positives violet, as after a Gram stain.
+  const WILD = [['#c98f8f', '#9a8bb8', '#8580ad', '#c4a06a'], ['#a9a08c', '#b39a86', '#8fb26a', '#86a9a6']];
   const BASES = [['A', '#1d9a55'], ['C', '#1f6fd1'], ['G', '#1c2b33'], ['T', '#e0304a']];
   const color = o => o < 0 ? WILD[0][0] : COLORS[o % COLORS.length];
 
@@ -17,8 +18,9 @@
   const L = c => lite[c] || (lite[c] = shade(c, 0.45)), D = c => dark[c] || (dark[c] = shade(c, -0.4));
 
   /* One bacterium, at the origin, pointing along +x. */
-  function bacterium(g, r, col, up, t, seed) {
-    const len = r * 0.95, w = r * 0.68, tails = 1 + up[UP[BACT].flagella];
+  function bacterium(g, r, col, up, t, seed, type) {
+    if (type === 1) { cocci(g, r, col, up, t, seed); return; }
+    const len = r * (type === 2 ? 1.25 : 0.95), w = r * (type === 2 ? 0.55 : 0.68), tails = (type === 3 ? 0 : 1) + Math.floor(up[UP[BACT].flagella]);
     g.strokeStyle = D(col); g.lineWidth = 1.6; g.lineCap = 'round';
     for (let k = 0; k < tails; k++) {
       const y0 = (k - (tails - 1) / 2) * w * 0.7;
@@ -41,20 +43,51 @@
     g.strokeStyle = D(col); g.lineWidth = 1.5; g.beginPath();           // nucleoid: no nucleus, just coiled DNA
     for (let k = 0; k <= 8; k++) { const x = -len * 0.55 + k * len * 0.14, y = w * 0.2 + Math.sin(k * 2.1) * w * 0.24; k ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
+    if (type === 2) { g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(len * 0.5, 0, w * 0.42, w * 0.55, 0, 0, TAU); g.fill(); }   // endospore
+    if (type === 3) { g.fillStyle = '#ffe14d'; for (const x of [-0.5, 0.1, 0.55]) { g.beginPath(); g.arc(x * len, w * 0.15, w * 0.24, 0, TAU); g.fill(); } }   // sulfur granules
+  }
+  /* Staphylococci: a small bunch of spheres. */
+  function cocci(g, r, col, up, t, seed) {
+    const at = [[0.5, 0], [-0.25, 0.48], [-0.25, -0.48]], q = r * 0.56;
+    if (up[UP[BACT].capsule]) { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(0, 0, r * 1.15 + 2 * up[UP[BACT].capsule], 0, TAU); g.fill(); }
+    g.strokeStyle = D(col); g.lineWidth = 2; g.lineCap = 'round';
+    for (let k = 0; k < Math.floor(up[UP[BACT].flagella]); k++) {
+      g.beginPath(); g.moveTo(-r * 0.7, (k - 1) * r * 0.4);
+      for (let s = 1; s <= 4; s++) g.lineTo(-r * 0.7 - s * r * 0.3, (k - 1) * r * 0.4 + Math.sin(t * 14 + seed + s * 1.4 + k) * r * 0.2);
+      g.stroke();
+    }
+    if (up[UP[BACT].toxin]) { g.beginPath(); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; g.moveTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); g.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35); } g.stroke(); }
+    for (const [x, y] of at) {
+      g.fillStyle = col; g.beginPath(); g.arc(x * r, y * r, q, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = L(col); g.beginPath(); g.arc(x * r - q * 0.25, y * r - q * 0.3, q * 0.28, 0, TAU); g.fill();
+    }
+  }
+  /* A dormant spore: a thick coat around a resting core. */
+  function spore(g, r, col) {
+    g.fillStyle = D(col); g.beginPath(); g.ellipse(0, 0, r * 0.95, r * 0.75, 0, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, 0, r * 0.7, r * 0.5, 0, 0, TAU); g.fill();
+    g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, r * 0.42, r * 0.28, 0, 0, TAU); g.fill();
   }
 
-  function eukaryote(g, r, col, up, t, seed, e) {
-    const n = 16, pts = [];
+  function eukaryote(g, r, col, up, t, seed, type, e) {
+    const n = 16, pts = [], wob = type === 0 ? 1.5 : 0.35;
     for (let k = 0; k < n; k++) {
       const a = k / n * TAU;
-      const q = r * (1 + 0.055 * Math.sin(a * 3 + t * 1.7 + seed) + (0.04 + 0.025 * up[UP[EUK].pseudopods]) * Math.sin(a * 5 - t * 2.3 + seed * 2));
-      pts.push([Math.cos(a) * q, Math.sin(a) * q]);
+      const q = r * (1 + 0.055 * wob * Math.sin(a * 3 + t * 1.7 + seed) + (0.04 + 0.025 * up[UP[EUK].pseudopods]) * Math.sin(a * 5 - t * 2.3 + seed * 2));
+      // Ciliates are slippers and diatoms are boats; amoebas and green algae are round.
+      const sx = type === 1 ? 1.22 : type === 3 ? 1.3 : 1, sy = type === 1 ? 0.78 : type === 3 ? 0.72 * Math.pow(Math.abs(Math.sin(a)), 0.25) + 0.02 : 1;
+      pts.push([Math.cos(a) * q * sx, Math.sin(a) * q * sy]);
     }
-    if (up[UP[EUK].chemotaxis]) {
+    if (type === 2) {                                                       // the two flagella of a green alga
+      g.strokeStyle = D(col); g.lineWidth = 2; g.lineCap = 'round';
+      for (const q of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.95, q * 3); for (let s = 1; s <= 6; s++) g.lineTo(r * (0.95 + s * 0.11), q * (3 + s * 2.4) + Math.sin(t * 9 + s) * 3); g.stroke(); }
+    }
+    if (up[UP[EUK].chemotaxis] || type === 1) {
       g.strokeStyle = D(col); g.lineWidth = 1.4; g.beginPath();
       for (let k = 0; k < 30; k++) {
-        const a = k / 30 * TAU, b = a + Math.sin(t * 9 + k * 0.9) * 0.14, q = r + 5 + 2 * up[UP[EUK].chemotaxis];
-        g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(b) * q, Math.sin(b) * q);
+        const a = k / 30 * TAU, b = a + Math.sin(t * 9 + k * 0.9) * 0.14, q = 1 + (5 + 2 * up[UP[EUK].chemotaxis]) / r;
+        const sx = type === 1 ? 1.22 : 1, sy = type === 1 ? 0.78 : 1;
+        g.moveTo(Math.cos(a) * r * sx, Math.sin(a) * r * sy); g.lineTo(Math.cos(b) * r * q * sx, Math.sin(b) * r * q * sy);
       }
       g.stroke();
     }
@@ -65,48 +98,56 @@
     }
     g.fillStyle = L(col); g.fill();
     g.strokeStyle = col; g.lineWidth = 4 + 2 * up[UP[EUK].pellicle]; g.stroke();
+    if (type >= 2) {                                                        // chloroplasts
+      g.fillStyle = type === 2 ? '#4f9e3a' : '#a8892c';
+      for (const [x, y, a] of type === 2 ? [[-0.45, 0.35, 0.8], [-0.45, -0.35, -0.8]] : [[0.62, 0, 0], [-0.72, 0, 0]]) { g.beginPath(); g.ellipse(x * r, y * r, r * 0.3, r * 0.17, a, 0, TAU); g.fill(); }
+    }
     g.fillStyle = 'rgba(255,255,255,.5)';                                 // food vacuoles
     const vac = 2 + Math.round((e || 0) * 4);
-    for (let k = 0; k < vac; k++) { const a = seed + k * 2.4; g.beginPath(); g.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.12, 0, TAU); g.fill(); }
+    for (let k = 0; k < vac; k++) { const a = seed + k * 2.4; g.beginPath(); g.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * (type % 2 ? 0.4 : 0.62), r * 0.12, 0, TAU); g.fill(); }
     g.strokeStyle = D(col); g.lineWidth = 2;
     for (let k = 0; k < 1 + up[UP[EUK].mitochondria]; k++) {               // mitochondria
       const a = seed * 1.7 + 1 + k * 1.6;
-      g.beginPath(); g.ellipse(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, r * 0.17, r * 0.09, a + 1, 0, TAU); g.fillStyle = '#ffb36b'; g.fill(); g.stroke();
+      g.beginPath(); g.ellipse(Math.cos(a) * r * 0.58, Math.sin(a) * r * (type % 2 ? 0.36 : 0.58), r * 0.17, r * 0.09, a + 1, 0, TAU); g.fillStyle = '#ffb36b'; g.fill(); g.stroke();
     }
     g.fillStyle = col; g.beginPath(); g.arc(-r * 0.08, r * 0.04, r * 0.34, 0, TAU); g.fill(); g.stroke();
     g.fillStyle = D(col); g.beginPath(); g.arc(-r * 0.02, -r * 0.02, r * 0.13, 0, TAU); g.fill();
+    if (type === 3) shell(g, r);
   }
 
-  /* An enveloped, spiked virus. Host jump grows it a phage-like tail; the spike upgrade lengthens its spikes. */
-  function virion(g, r, col, up, t, seed) {
-    g.strokeStyle = D(col); g.lineCap = 'round';
-    if (up[UP[VIR].hostjump]) {
-      g.lineWidth = 1.8; g.beginPath(); g.moveTo(-r * 0.5, 0); g.lineTo(-r * 1.35, 0);
-      for (const q of [-1, 1]) { g.moveTo(-r * 1.3, 0); g.lineTo(-r * 1.1, q * r * 0.6); g.lineTo(-r * 1.75, q * r * 0.8); }
+  /* Phages have a head and a tail (short for T4, long and thin for Staph phage); the algal virus is a bare icosahedron;
+   * the giant virus is large, with a coat of fibers. Host jump adds a second ring of attachment proteins. */
+  function virion(g, r, col, up, t, seed, type) {
+    const R = type === 3 ? r * 1.35 : r, tail = type === 0 ? 0.95 : type === 1 ? 1.6 : 0, head = tail ? 0.62 : 0.78, x0 = tail ? r * 0.45 : 0;
+    g.strokeStyle = D(col); g.lineCap = 'round'; g.lineWidth = type === 1 ? 1.4 : 2;
+    if (tail) {
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(-r * tail, type === 1 ? Math.sin(t * 5 + seed) * r * 0.2 : 0);
+      const legs = (type === 0 ? 0.85 : 0.35) + 0.15 * up[UP[VIR].fibers];
+      for (const q of [-1, 1]) for (const b of type === 0 ? [0.4, 0.9] : [0.6]) { g.moveTo(-r * tail * 0.95, 0); g.lineTo(-r * tail * 0.8, q * r * b * legs); g.lineTo(-r * (tail + 0.35), q * r * (b + 0.12) * legs); }
       g.stroke();
     }
-    const n = 9, len = 1.02 + 0.12 * up[UP[VIR].fibers];
-    g.lineWidth = 1.5; g.beginPath();
-    for (let k = 0; k < n; k++) { const a = k / n * TAU + t * 0.5 + seed, x = Math.cos(a), y = Math.sin(a); g.moveTo(x * r * 0.6, y * r * 0.6); g.lineTo(x * r * len, y * r * len); }
-    g.stroke();
-    g.fillStyle = D(col); g.beginPath();
-    for (let k = 0; k < n; k++) { const a = k / n * TAU + t * 0.5 + seed, x = Math.cos(a) * r * len, y = Math.sin(a) * r * len; g.moveTo(x + r * 0.15, y); g.arc(x, y, r * 0.15, 0, TAU); }
-    g.fill();
-    g.fillStyle = col; g.lineWidth = 1.6 + 0.8 * up[UP[VIR].capsid];
-    g.beginPath(); g.arc(0, 0, r * 0.68, 0, TAU); g.fill(); g.stroke();
-    g.strokeStyle = L(col); g.lineWidth = r * 0.14; g.beginPath();
-    for (let k = 0; k <= 6; k++) { const x = (k / 6 - 0.5) * r * 0.8, y = Math.sin(k * 1.9) * r * 0.2; k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    if (type === 3 || up[UP[VIR].hostjump] || (!tail && up[UP[VIR].fibers])) {
+      const n = type === 3 ? 22 : 9, len = head + 0.28 + 0.08 * up[UP[VIR].fibers] + (up[UP[VIR].hostjump] ? 0.1 : 0);
+      g.lineWidth = 1.2; g.beginPath();
+      for (let k = 0; k < n; k++) { const a = k / n * TAU + Math.sin(t * 2 + seed) * 0.1; g.moveTo(x0 + Math.cos(a) * R * head * 0.8, Math.sin(a) * R * head * 0.8); g.lineTo(x0 + Math.cos(a) * R * len, Math.sin(a) * R * len); }
+      g.stroke();
+    }
+    g.beginPath();
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g.lineTo(x0 + Math.cos(a) * R * head, Math.sin(a) * R * head * 0.95); }
+    g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 1.6 + 0.8 * up[UP[VIR].capsid]; g.stroke();
+    g.strokeStyle = L(col); g.lineWidth = R * 0.13; g.beginPath();
+    for (let k = 0; k <= 5; k++) g.lineTo(x0 + (k / 5 - 0.5) * R * head, Math.sin(k * 1.9) * R * 0.18);
     g.stroke();
   }
   /* The silica shell of a diatom, drawn over the cell. */
   function shell(g, r) {
-    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath();
-    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; g.moveTo(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45); g.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); }
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-r * 1.1, 0); g.lineTo(r * 1.1, 0);
+    for (let k = -4; k <= 4; k++) { const h = r * 0.56 * Math.sqrt(1 - (k / 5.4) ** 2); g.moveTo(k * r * 0.24, -h); g.lineTo(k * r * 0.24, h); }
     g.stroke();
   }
-  const NONE = [0, 0, 0, 0, 0, 0, 0, 0];
-  function organism(g, kind, r, col, up, t, seed, e) {
-    (kind === BACT ? bacterium : kind === EUK ? eukaryote : virion)(g, r, col, up || NONE, t, seed || 0, e);
+  const NONE = new Array(12).fill(0);
+  function organism(g, kind, type, r, col, up, t, seed, e) {
+    (kind === BACT ? bacterium : kind === EUK ? eukaryote : virion)(g, r, col, up || NONE, t, seed || 0, type, e);
   }
 
   class View {
@@ -122,7 +163,7 @@
       this.w = w; this.h = h; this.d = d;
       this.c.width = Math.round(w * d); this.c.height = Math.round(h * d);
     }
-    reset() { this.first = true; this.angles.clear(); this.fx.length = 0; }
+    reset() { this.first = true; this.org = undefined; this.angles.clear(); this.fx.length = 0; }
     scale() { return Math.sqrt(this.w * this.h) / this.span; }
     half() { const k = this.scale(); return { w: this.w / 2 / k, h: this.h / 2 / k }; }
 
@@ -141,6 +182,8 @@
       else if (e.k === EV.INFECT) ring(20, 0.3);
       else if (e.k === EV.LEAD) ring(60, 0.7, '#ffffff');
       else if (e.k === EV.MISSION && mine) { ring(130, 1, '#ffffff'); add(16, { col: '#1d9a55', r: 5 }); }
+      else if (e.k === EV.DIGEST) { ring(30, 0.4, '#1d9a55'); add(3, { r: 2.5, col: '#1d9a55' }); }
+      else if (e.k === EV.SPORE) ring(30, 0.6, '#ffffff');
       else if (e.k === EV.COIN && mine) ring(16, 0.3, '#ffffff');
     }
 
@@ -203,6 +246,7 @@
       // Soft white ground under the player's own cells, so they are easy to follow.
       g.fillStyle = 'rgba(255,255,255,.62)';
       for (const { c, x, y } of list) if (c.owner === me || c.by === me) { g.beginPath(); g.arc(x, y, c.r + (c.kind === EUK ? 7 : 5), 0, TAU); g.fill(); }
+      this.targets(g, list, b, me);
       for (const { c, x, y, ang } of list) this.cell(g, c, x, y, ang, b, now);
       const lead = list.find(q => q.c.id === b.lead);
       if (lead) this.crown(g, lead, me, now);
@@ -212,6 +256,26 @@
       this.labels(g, list, b, names, me);
     }
 
+    /* What a cell means to this player: 1 it can attack or infect it, -1 it can be attacked by it, 0 neither. */
+    relation(c, snap, me) {
+      if (c.owner === me || c.kind === VIR && this.org === VIR) return 0;
+      const mine = snap.players[me], line = c.owner >= 0 ? snap.players[c.owner] : STRAINS[c.kind][c.strain];
+      if (c.kind !== VIR && (S.targetsOf(this.org, mine.type, mine.up) & (1 << TYPES[c.kind][line.type].cls)) && !(this.org === VIR && c.infected)) return 1;
+      if (this.org === VIR || (c.owner < 0 && c.kind === EUK && !TYPES[EUK][line.type].hunts) || (c.owner < 0 && c.kind === BACT)) return 0;
+      return S.targetsOf(c.kind, line.type, line.up) & (1 << TYPES[this.org][mine.type].cls) ? -1 : 0;
+    }
+    targets(g, list, snap, me) {
+      const lead = list.find(q => q.c.id === snap.lead);
+      if (lead) this.org = lead.c.owner === me ? lead.c.kind : VIR;
+      if (this.org === undefined) return;
+      for (const q of list) {
+        q.rel = this.relation(q.c, snap, me);
+        if (!q.rel || Math.hypot(q.x - this.x, q.y - this.y) > 380) continue;
+        g.strokeStyle = q.rel > 0 ? 'rgba(255,255,255,.95)' : 'rgba(224,48,74,.8)'; g.lineWidth = 3; g.setLineDash(q.rel > 0 ? [] : [5, 5]);
+        g.beginPath(); g.arc(q.x, q.y, q.c.r * (q.c.kind === EUK ? 1.2 : 1.35) + 5, 0, TAU); g.stroke();
+      }
+      g.setLineDash([]);
+    }
     /* Marks the one unit the player steers. */
     crown(g, q, me, now) {
       const r = q.c.r + 9, col = color(me);
@@ -226,9 +290,10 @@
         if (Math.abs(f.x - this.x) > hw + f.r + 120 || Math.abs(f.y - this.y) > hh + f.r + 120) continue;
         g.save(); g.translate(f.x, f.y);
         let name = '';
-        if (f.type === FEATURE.ACID) {
-          name = 'Acid spill';
-          for (const [k, col] of [[1, 'rgba(120,190,20,.5)'], [0.86, 'rgba(158,222,30,.85)']]) {
+        if (f.type === FEATURE.ACID || f.type === FEATURE.BASE) {
+          const acid = f.type === FEATURE.ACID;                               // litmus colors: red for acid, blue for base
+          name = acid ? 'Acid spill' : 'Base spill';
+          for (const [k, col] of acid ? [[1, 'rgba(240,90,60,.4)'], [0.86, 'rgba(250,110,70,.75)']] : [[1, 'rgba(70,110,230,.35)'], [0.86, 'rgba(95,135,240,.7)']]) {
             g.fillStyle = col; g.beginPath();
             for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, q = f.r * k * (1 + 0.035 * Math.sin(a * 5 + f.x) + 0.02 * Math.sin(a * 3 + now)); g.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
             g.fill();
@@ -262,7 +327,7 @@
       for (let i = 0; i < 16; i++) {                                          // a checkered finish ring
         g.strokeStyle = i % 2 ? '#fff' : INK; g.lineWidth = 10; g.beginPath(); g.arc(m.x, m.y, 55, i / 16 * TAU + now * 0.2, (i + 1) / 16 * TAU + now * 0.2); g.stroke();
       }
-      this.tag(g, m.touched ? 'Finish' : 'Finish, through the acid', m.x, m.y + 5, INK, 17);
+      this.tag(g, m.touched ? 'Finish' : 'Finish, through the spill', m.x, m.y + 5, INK, 17);
     }
     /* Arrow at the edge of the screen toward a mission target that is out of view. */
     pointer(g, m, hw, hh) {
@@ -280,7 +345,8 @@
       for (const { c, x, y } of list) {
         if (c.owner >= 0 || c.kind === VIR) continue;
         if (c.mob) { g.strokeStyle = '#1d9a55'; g.lineWidth = 3.5; g.setLineDash([9, 6]); g.beginPath(); g.arc(x, y, c.r + 9, 0, TAU); g.stroke(); g.setLineDash([]); }
-        if (c.strain && Math.hypot(x - this.x, y - this.y) < 240) this.tag(g, STRAINS[c.kind][c.strain].name, x, y - c.r - 10, INK, 12);
+        const q = STRAINS[c.kind][c.strain];
+        if (Math.hypot(x - this.x, y - this.y) < 170) this.tag(g, TYPES[c.kind][q.type].name + (q.name ? ', ' + q.name : ''), x, y - c.r - 10, INK, 12);
       }
     }
 
@@ -313,13 +379,14 @@
     }
 
     cell(g, c, x, y, ang, snap, now) {
-      const up = c.owner >= 0 ? snap.players[c.owner].up : c.kind === VIR ? NONE : STRAINS[c.kind][c.strain].up;
-      const col = c.owner >= 0 ? color(c.owner) : WILD[c.kind === EUK ? 1 : 0][c.strain];
+      const line = c.owner >= 0 ? snap.players[c.owner] : STRAINS[c.kind][c.strain];
+      const col = c.owner >= 0 ? color(c.owner) : WILD[c.kind === EUK ? 1 : 0][line.type];
       g.save(); g.translate(x, y);
-      if (c.kind !== EUK) g.rotate(ang);
+      if (c.kind !== EUK || line.type) g.rotate(ang);
       if (c.kind === VIR && c.ex < 0.25) g.globalAlpha = 0.35 + c.ex * 2.6;
-      organism(g, c.kind, c.r, col, up, now, c.id % 100, c.kind === EUK && !c.infected ? c.ex : 0);
-      if (c.owner < 0 && c.kind === EUK && STRAINS[EUK][c.strain].name === 'Diatom') shell(g, c.r);
+      if (c.hidden) g.globalAlpha = 0.13 + 0.05 * Math.sin(now * 3 + c.id);      // hidden from this player: only a shimmer
+      if (c.dormant) spore(g, c.r, col);
+      else organism(g, c.kind, line.type, c.r, c.hidden ? '#8a8f8a' : col, line.up, now, c.id % 100, c.kind === EUK && !c.infected ? c.ex : 0);
       g.restore();
       if (c.infected) {                                                     // progeny filling the host, and a ripeness arc
         const vc = color(c.by), n = 1 + Math.floor(c.ex * (c.kind === EUK ? 9 : 4));
@@ -345,7 +412,7 @@
     }
     labels(g, list, snap, names, me) {
       const sum = {};
-      for (const { c, x, y } of list) if (c.owner >= 0 && c.owner !== me) {
+      for (const { c, x, y } of list) if (c.owner >= 0 && c.owner !== me && !c.hidden) {
         const q = sum[c.owner] || (sum[c.owner] = { x: 0, top: 1e9, n: 0 });
         q.x += x; q.n++; q.top = Math.min(q.top, y - c.r);
       }

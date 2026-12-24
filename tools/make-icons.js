@@ -13,7 +13,7 @@ const path = require('path'), fs = require('fs'), { chromium } = require('playwr
       g.fillStyle = '#14333b'; g.fillRect(0, 0, 200, 200);
       g.fillStyle = '#cfe4e2'; g.beginPath(); g.arc(100, 100, 86, 0, 7); g.fill();
       g.fillStyle = '#f4dc95'; g.beginPath(); g.arc(100, 100, 77, 0, 7); g.fill();
-      const put = (k, x, y, a, r, col) => { g.save(); g.translate(x, y); g.rotate(a); R.organism(g, k, r, col, null, 0.4, 2, 0.3); g.restore(); };
+      const put = (k, x, y, a, r, col) => { g.save(); g.translate(x, y); g.rotate(a); R.organism(g, k, 0, r, col, null, 0.4, 2, 0.3); g.restore(); };
       put(1, 90, 112, 0, 40, R.COLORS[2]); put(0, 128, 62, -0.6, 20, R.COLORS[1]); put(2, 147, 118, 2.6, 20, R.COLORS[0]);
       return c.toDataURL('image/png');
     }, n);
