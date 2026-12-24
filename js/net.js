@@ -3,7 +3,7 @@
  * To use your own broker, set window.PETRI_BROKER = {host, port, path, secure} before this file loads. */
 (function (root) {
   'use strict';
-  const PREFIX = 'petri-dish-v1-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const PREFIX = 'petri-dish-v2-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const newCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
   const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const available = () => !root.PETRI_SOLO && !!root.Peer && !!root.RTCPeerConnection;

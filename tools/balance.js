@@ -2,9 +2,9 @@
  * Usage: node tools/balance.js [matches] [minutes] [first seed] */
 'use strict';
 const S = require('../js/sim.js'), B = require('../js/bots.js');
-const N = +process.argv[2] || 60, MIN = +process.argv[3] || 4, SEED = +process.argv[4] || 1000;
+const N = +process.argv[2] || 60, MIN = +process.argv[3] || 6, SEED = +process.argv[4] || 1000;
 const NAMES = ['Prokaryote', 'Eukaryote', 'Virus'];
-const wins = [0, 0, 0], sum = [0, 0, 0], lv = [0, 0, 0], peak = [0, 0, 0];
+const wins = [0, 0, 0], sum = [0, 0, 0], done = [0, 0, 0], lv = [0, 0, 0], peak = [0, 0, 0];
 let seats = 0;
 function wilson(k, n) {
   const z = 1.959964, p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d;
@@ -19,11 +19,11 @@ for (let m = 0; m < N; m++) {
   while (!g.over) { B.step(g, 1 / 30); g.step(1 / 30); g.events.length = 0; }
   const st = g.standings();
   wins[st[0].org]++;
-  for (const p of st) { sum[p.org] += p.score; lv[p.org] += p.level; peak[p.org] += p.stats.best; }
+  for (const p of st) { sum[p.org] += p.score; lv[p.org] += p.genes; done[p.org] += p.stats.missions; peak[p.org] += p.stats.best; }
   seats += 2;
 }
 console.log(`${N} matches of ${MIN} min, 6 computer players, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 NAMES.forEach((n, i) => {
   const [a, b] = wilson(wins[i], N);
-  console.log(`${n.padEnd(11)} wins ${(100 * wins[i] / N).toFixed(0)}% (95% CI ${(100 * a).toFixed(0)}-${(100 * b).toFixed(0)}%)  mean score ${(sum[i] / seats).toFixed(0)}  upgrades ${(lv[i] / seats).toFixed(1)}  peak size ${(peak[i] / seats).toFixed(1)}`);
+  console.log(`${n.padEnd(11)} wins ${(100 * wins[i] / N).toFixed(0)}% (95% CI ${(100 * a).toFixed(0)}-${(100 * b).toFixed(0)}%)  mean score ${(sum[i] / seats).toFixed(0)}  upgrades ${(lv[i] / seats).toFixed(1)}  missions ${(done[i] / seats).toFixed(1)}  peak size ${(peak[i] / seats).toFixed(1)}`);
 });

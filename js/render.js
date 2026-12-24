@@ -1,11 +1,12 @@
 /* Canvas drawing: the dish, the cells, and effects. */
 (function (root) {
   'use strict';
-  const S = root.PetriSim, { BACT, EUK, VIR, EV, UP, CFG } = S;
+  const S = root.PetriSim, { BACT, EUK, VIR, EV, UP, CFG, STRAINS, FEATURE } = S;
   const INK = '#1c2b33', TAU = Math.PI * 2;
   const COLORS = ['#e0304a', '#1f6fd1', '#1d9a55', '#f07c00', '#8433c9', '#00a3a8', '#d6409f', '#7a5230'];
-  const WILD = ['#b8a27a', '#a9b08c'];
-  const color = o => o < 0 ? WILD[0] : COLORS[o % COLORS.length];
+  const WILD = [['#b8a27a', '#8f9aa8', '#a58fb5', '#b5907a', '#9c9a6e'], ['#8fb26a', '#a9a08c', '#86a9a6', '#b39a86']];
+  const BASES = [['A', '#1d9a55'], ['C', '#1f6fd1'], ['G', '#1c2b33'], ['T', '#e0304a']];
+  const color = o => o < 0 ? WILD[0][0] : COLORS[o % COLORS.length];
 
   function shade(hex, k) {        // k > 0 lightens, k < 0 darkens
     const n = parseInt(hex.slice(1), 16), t = k > 0 ? 255 : 0, a = Math.abs(k);
@@ -76,20 +77,32 @@
     g.fillStyle = D(col); g.beginPath(); g.arc(-r * 0.02, -r * 0.02, r * 0.13, 0, TAU); g.fill();
   }
 
-  /* A tailed phage; r is about 9. */
+  /* An enveloped, spiked virus. Host jump grows it a phage-like tail; the spike upgrade lengthens its spikes. */
   function virion(g, r, col, up, t, seed) {
-    g.strokeStyle = D(col); g.lineWidth = 1.7; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(-r * 0.1, 0); g.lineTo(-r * 0.95, 0);
-    const legs = 0.75 + 0.18 * up[UP[VIR].fibers];
-    for (const q of [-1, 1]) for (const b of [0.35, 0.8]) {
-      const w = Math.sin(t * 6 + seed + b * 5) * 0.08;
-      g.moveTo(-r * 0.9, 0); g.lineTo(-r * (0.75 + w), q * r * b * legs); g.lineTo(-r * (1.35 + w), q * r * (b + 0.12) * legs);
+    g.strokeStyle = D(col); g.lineCap = 'round';
+    if (up[UP[VIR].hostjump]) {
+      g.lineWidth = 1.8; g.beginPath(); g.moveTo(-r * 0.5, 0); g.lineTo(-r * 1.35, 0);
+      for (const q of [-1, 1]) { g.moveTo(-r * 1.3, 0); g.lineTo(-r * 1.1, q * r * 0.6); g.lineTo(-r * 1.75, q * r * 0.8); }
+      g.stroke();
     }
+    const n = 9, len = 1.02 + 0.12 * up[UP[VIR].fibers];
+    g.lineWidth = 1.5; g.beginPath();
+    for (let k = 0; k < n; k++) { const a = k / n * TAU + t * 0.5 + seed, x = Math.cos(a), y = Math.sin(a); g.moveTo(x * r * 0.6, y * r * 0.6); g.lineTo(x * r * len, y * r * len); }
     g.stroke();
-    g.beginPath();
-    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, x = r * 0.4 + Math.cos(a) * r * 0.66, y = Math.sin(a) * r * 0.6; k ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 1.6 + 0.8 * up[UP[VIR].capsid]; g.stroke();
-    g.fillStyle = L(col); g.beginPath(); g.arc(r * 0.5, -r * 0.14, r * 0.2, 0, TAU); g.fill();
+    g.fillStyle = D(col); g.beginPath();
+    for (let k = 0; k < n; k++) { const a = k / n * TAU + t * 0.5 + seed, x = Math.cos(a) * r * len, y = Math.sin(a) * r * len; g.moveTo(x + r * 0.15, y); g.arc(x, y, r * 0.15, 0, TAU); }
+    g.fill();
+    g.fillStyle = col; g.lineWidth = 1.6 + 0.8 * up[UP[VIR].capsid];
+    g.beginPath(); g.arc(0, 0, r * 0.68, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = L(col); g.lineWidth = r * 0.14; g.beginPath();
+    for (let k = 0; k <= 6; k++) { const x = (k / 6 - 0.5) * r * 0.8, y = Math.sin(k * 1.9) * r * 0.2; k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+  /* The silica shell of a diatom, drawn over the cell. */
+  function shell(g, r) {
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath();
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; g.moveTo(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45); g.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); }
+    g.stroke();
   }
   const NONE = [0, 0, 0, 0, 0, 0, 0, 0];
   function organism(g, kind, r, col, up, t, seed, e) {
@@ -126,6 +139,9 @@
       else if (e.k === EV.RESIST) ring(24, 0.4, '#ffffff');
       else if (e.k === EV.SPAWN) ring(110, 0.9);
       else if (e.k === EV.INFECT) ring(20, 0.3);
+      else if (e.k === EV.LEAD) ring(60, 0.7, '#ffffff');
+      else if (e.k === EV.MISSION && mine) { ring(130, 1, '#ffffff'); add(16, { col: '#1d9a55', r: 5 }); }
+      else if (e.k === EV.COIN && mine) ring(16, 0.3, '#ffffff');
     }
 
     /* a, b: snapshots around the drawn moment, k: position between them. */
@@ -137,7 +153,7 @@
       const jump = Math.hypot(cx - this.x, cy - this.y) > 700;
       const f = this.first || jump ? 1 : 1 - Math.exp(-7 * dt);
       this.x += (cx - this.x) * f; this.y += (cy - this.y) * f; this.first = false;
-      const mine = b.players[me], want = 900 + Math.min(320, 11 * (mine.count + mine.hosts * 2)) + (this.zoomOut || 0);
+      const mine = b.players[me], want = 840 + Math.min(240, 8 * (mine.count + mine.hosts));
       this.span += (want - this.span) * (1 - Math.exp(-1.5 * dt));
       this.shake *= Math.exp(-9 * dt);
       const s = this.scale(), hw = this.w / 2 / s, hh = this.h / 2 / s;
@@ -149,12 +165,23 @@
       g.scale(s, s); g.translate(-this.x, -this.y);
       this.dish(g, a.wetR + (b.wetR - a.wetR) * k, hw, hh);
 
+      this.features(g, b.features, now, hw, hh);
+      if (b.mission) this.goal(g, b.mission, now);
+
       g.fillStyle = '#d98a00'; g.beginPath();
       for (const p of b.food) { g.moveTo(p.x + 4.5, p.y); g.arc(p.x, p.y, 4.5, 0, TAU); }
       g.fill();
       g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath();
       for (const p of b.food) { g.moveTo(p.x + 0.4, p.y - 1.4); g.arc(p.x - 1.2, p.y - 1.4, 1.5, 0, TAU); }
       g.fill();
+
+      for (const p of b.nts) {                                              // nucleotides, in sequencing colors
+        const col = BASES[p.id % 4], y = p.y + Math.sin(now * 2 + p.id) * 2;
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, y, 11, 0, TAU); g.fill();
+        g.strokeStyle = col[1]; g.lineWidth = 3; g.stroke();
+        g.fillStyle = col[1]; g.font = '800 14px "Shantell Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(col[0], p.x, y + 1);
+      }
+      g.textBaseline = 'alphabetic';
 
       const list = [];
       for (const c of b.cells) {
@@ -175,10 +202,86 @@
       list.sort((p, q) => (q.c.kind === EUK) - (p.c.kind === EUK) || q.c.r - p.c.r);
       // Soft white ground under the player's own cells, so they are easy to follow.
       g.fillStyle = 'rgba(255,255,255,.62)';
-      for (const { c, x, y } of list) if (c.owner === me || c.by === me) { g.beginPath(); g.arc(x, y, c.r + (c.kind === EUK ? 9 : 8), 0, TAU); g.fill(); }
+      for (const { c, x, y } of list) if (c.owner === me || c.by === me) { g.beginPath(); g.arc(x, y, c.r + (c.kind === EUK ? 7 : 5), 0, TAU); g.fill(); }
       for (const { c, x, y, ang } of list) this.cell(g, c, x, y, ang, b, now);
+      const lead = list.find(q => q.c.id === b.lead);
+      if (lead) this.crown(g, lead, me, now);
       this.effects(g, dt);
+      this.strains(g, list);
+      if (b.mission) this.pointer(g, b.mission, hw, hh);
       this.labels(g, list, b, names, me);
+    }
+
+    /* Marks the one unit the player steers. */
+    crown(g, q, me, now) {
+      const r = q.c.r + 9, col = color(me);
+      g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(q.x, q.y, r, 0, TAU); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 3.5; g.stroke();
+      const y = q.y - r - 9 + (this.calm ? 0 : Math.sin(now * 4) * 2);
+      g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(q.x, y + 5); g.lineTo(q.x - 9, y - 9); g.lineTo(q.x + 9, y - 9); g.closePath(); g.stroke(); g.fill();
+    }
+    features(g, list, now, hw, hh) {
+      for (const f of list) {
+        if (Math.abs(f.x - this.x) > hw + f.r + 120 || Math.abs(f.y - this.y) > hh + f.r + 120) continue;
+        g.save(); g.translate(f.x, f.y);
+        let name = '';
+        if (f.type === FEATURE.ACID) {
+          name = 'Acid spill';
+          for (const [k, col] of [[1, 'rgba(120,190,20,.5)'], [0.86, 'rgba(158,222,30,.85)']]) {
+            g.fillStyle = col; g.beginPath();
+            for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, q = f.r * k * (1 + 0.035 * Math.sin(a * 5 + f.x) + 0.02 * Math.sin(a * 3 + now)); g.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+            g.fill();
+          }
+          g.fillStyle = 'rgba(255,255,255,.7)';
+          for (let i = 0; i < 9; i++) { const q = (now * 0.35 + i * 0.37) % 1, a = i * 2.4; g.beginPath(); g.arc(Math.cos(a) * f.r * 0.65, Math.sin(a) * f.r * 0.65, 9 * Math.sin(q * 3.14), 0, TAU); g.fill(); }
+        } else {
+          const [n, base, halo, hr] = { 1: ['Sugar crystal', '#fff3f6', 'rgba(255,180,90,.28)', 85], 2: ['Copper crystal', '#2f8fd8', 'rgba(47,143,216,.26)', 34], 3: ['Salt crystal', '#d5dde2', 'rgba(255,255,255,.4)', 85] }[f.type];
+          name = n;
+          g.fillStyle = halo; g.beginPath(); g.arc(0, 0, f.r + hr, 0, TAU); g.fill();
+          const sides = f.type === FEATURE.SALT ? 4 : f.type === FEATURE.COPPER ? 6 : 5, pts = [];
+          for (let i = 0; i < sides; i++) { const a = i / sides * TAU + 0.5; pts.push([Math.cos(a) * f.r * 1.12, Math.sin(a) * f.r * 1.12]); }
+          pts.forEach((p, i) => {                                             // facets
+            const q = pts[(i + 1) % sides];
+            g.fillStyle = shade(base, -0.05 - 0.09 * ((i * 2) % sides)); g.beginPath(); g.moveTo(-f.r * 0.1, -f.r * 0.15); g.lineTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.closePath(); g.fill();
+          });
+          g.strokeStyle = shade(base, -0.5); g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); pts.forEach(p => g.lineTo(p[0], p[1])); g.closePath(); g.stroke();
+        }
+        g.restore();
+        this.tag(g, name, f.x, f.y + f.r + 26, INK, 16);
+      }
+    }
+    tag(g, text, x, y, col, size) {
+      g.font = `700 ${size}px "Shantell Sans", sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.strokeText(text, x, y);
+      g.fillStyle = col; g.fillText(text, x, y);
+    }
+    goal(g, m, now) {
+      if (S.MISSIONS[m.type] !== 'race') return;
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(m.x, m.y, 55, 0, TAU); g.fill();
+      for (let i = 0; i < 16; i++) {                                          // a checkered finish ring
+        g.strokeStyle = i % 2 ? '#fff' : INK; g.lineWidth = 10; g.beginPath(); g.arc(m.x, m.y, 55, i / 16 * TAU + now * 0.2, (i + 1) / 16 * TAU + now * 0.2); g.stroke();
+      }
+      this.tag(g, m.touched ? 'Finish' : 'Finish, through the acid', m.x, m.y + 5, INK, 17);
+    }
+    /* Arrow at the edge of the screen toward a mission target that is out of view. */
+    pointer(g, m, hw, hh) {
+      if (!m.x && !m.y) return;
+      const dx = m.x - this.x, dy = m.y - this.y;
+      if (Math.abs(dx) < hw - 30 && Math.abs(dy) < hh - 30) return;
+      const k = Math.min((hw * 0.72) / Math.abs(dx || 1), (hh * 0.62) / Math.abs(dy || 1));
+      g.save(); g.translate(this.x + dx * k, this.y + dy * k); g.rotate(Math.atan2(dy, dx));
+      g.fillStyle = '#1d9a55'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(26, 0); g.lineTo(-14, -19); g.lineTo(-5, 0); g.lineTo(-14, 19); g.closePath(); g.stroke(); g.fill();
+      g.restore();
+    }
+    /* Names the defended wild strains close to the player, so it is clear why an attack fails. */
+    strains(g, list) {
+      for (const { c, x, y } of list) {
+        if (c.owner >= 0 || c.kind === VIR) continue;
+        if (c.mob) { g.strokeStyle = '#1d9a55'; g.lineWidth = 3.5; g.setLineDash([9, 6]); g.beginPath(); g.arc(x, y, c.r + 9, 0, TAU); g.stroke(); g.setLineDash([]); }
+        if (c.strain && Math.hypot(x - this.x, y - this.y) < 240) this.tag(g, STRAINS[c.kind][c.strain].name, x, y - c.r - 10, INK, 12);
+      }
     }
 
     dish(g, wet, hw, hh) {
@@ -210,12 +313,13 @@
     }
 
     cell(g, c, x, y, ang, snap, now) {
-      const up = c.owner >= 0 ? snap.players[c.owner].up : NONE;
-      const col = c.owner >= 0 ? color(c.owner) : WILD[c.kind === EUK ? 1 : 0];
+      const up = c.owner >= 0 ? snap.players[c.owner].up : c.kind === VIR ? NONE : STRAINS[c.kind][c.strain].up;
+      const col = c.owner >= 0 ? color(c.owner) : WILD[c.kind === EUK ? 1 : 0][c.strain];
       g.save(); g.translate(x, y);
       if (c.kind !== EUK) g.rotate(ang);
       if (c.kind === VIR && c.ex < 0.25) g.globalAlpha = 0.35 + c.ex * 2.6;
       organism(g, c.kind, c.r, col, up, now, c.id % 100, c.kind === EUK && !c.infected ? c.ex : 0);
+      if (c.owner < 0 && c.kind === EUK && STRAINS[EUK][c.strain].name === 'Diatom') shell(g, c.r);
       g.restore();
       if (c.infected) {                                                     // progeny filling the host, and a ripeness arc
         const vc = color(c.by), n = 1 + Math.floor(c.ex * (c.kind === EUK ? 9 : 4));

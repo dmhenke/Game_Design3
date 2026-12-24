@@ -2,13 +2,13 @@
 (function () {
   'use strict';
   const S = self.PetriSim, Bots = self.PetriBots, Proto = self.PetriProtocol, Net = self.PetriNet, Render = self.PetriRender, Sound = self.PetriAudio;
-  const { BACT, EUK, VIR, EV, UPGRADES } = S;
+  const { BACT, EUK, VIR, EV, UPGRADES, MISSIONS } = S;
   const $ = id => document.getElementById(id);
   const TICK = 1 / 30, SEATS = 6;
   const ORG = [
-    { name: 'Bacterium', kind: 'Prokaryote', text: 'Fast and fragile. Soak up nutrients and divide by binary fission, on its own. Conjugate to recruit wild bacteria or copy a rival\'s gene.' },
-    { name: 'Amoeba', kind: 'Eukaryote', text: 'Big and slow. Engulf bacteria, then divide by mitosis. Meet another eukaryote and mate instead: the offspring brings a new trait.' },
-    { name: 'Virus', kind: 'Virus', text: 'Cannot eat or divide. Infect a host before you decay, then burst it. Waiting longer releases more copies.' },
+    { name: 'Bacterium', kind: 'Prokaryote', text: 'Fast and fragile. Soak up nutrients and divide by binary fission, on its own. Conjugate to recruit wild bacteria and pick up their genes.' },
+    { name: 'Amoeba', kind: 'Eukaryote', text: 'Big and slow. Engulf bacteria, then divide by mitosis. Or mate with another eukaryote, and take over one of its mutations.' },
+    { name: 'Virus', kind: 'Virus', text: 'Cannot eat or divide. Infect a eukaryote before you decay, then burst it: waiting releases more copies. Bacteria need the Host jump mutation.' },
   ];
   const BOT_NAMES = ['Agar', 'Biofilm Bob', 'Lysa', 'Plasmo', 'Cilia', 'Vacuole', 'Mito', 'Phage Fay'];
   const store = {
@@ -98,7 +98,7 @@
         g.setInput(m.slot, +o.x || 0, +o.y || 0);
         m.view = { w: Math.max(200, Math.min(1500, +o.w || 700)), h: Math.max(200, Math.min(1500, +o.h || 700)) };
       } else if (o.t === 'act' && p) g.action(m.slot);
-      else if (o.t === 'pick' && p && p.offer) g.pick(m.slot, p.offer.indexOf(o.u));
+      else if (o.t === 'buy' && p) g.buy(m.slot, o.u);
     }
     /* Joining mid-match: take over a computer player's seat with a fresh cell. */
     seatLate(m) {
@@ -153,6 +153,8 @@
       }
       if (g.over) this.finish();
     }
+    /* Shows a purchase right away while solo play is paused. */
+    refresh() { if (this.game) feed.push(Proto.encode(this.game, 0, ++this.seq, view.half(), [])); }
     finish() {
       clearInterval(this.timer);
       this.state = 'lobby';
@@ -164,7 +166,7 @@
       this.lobby();                                                    // tells guests the match is no longer running
     }
     act() { if (this.game) this.game.action(0); }
-    pick(u) { const p = this.game && this.game.players[0]; if (p && p.offer) this.game.pick(0, p.offer.indexOf(u)); }
+    buy(u) { if (this.game) this.game.buy(0, u); }
     again() { if (this.online) { this.lobby(); show('lobby'); } else this.start(); }
     close() { clearInterval(this.timer); if (this.net) this.net.close(); }
   }
@@ -203,7 +205,7 @@
     }
     setOrg(o) { if (this.link) this.link.send({ t: 'org', org: o }); }
     act() { this.link.send({ t: 'act' }); }
-    pick(u) { this.link.send({ t: 'pick', u }); }
+    buy(u) { this.link.send({ t: 'buy', u }); }
     again() { this.ended = false; if (this.info) showLobby(this.info); }
     close() { clearInterval(this.timer); this.net.close(); }
   }
@@ -230,7 +232,7 @@
       c.width = 200; c.height = 160;
       const g = c.getContext('2d');
       g.translate(100, 80); if (i !== EUK) g.rotate(-0.5);
-      Render.organism(g, i, i === EUK ? 58 : i === BACT ? 36 : 44, Render.COLORS[[1, 2, 0][i]], [i === BACT ? 1 : 0, 1, 0, 0, 0, 0, 0, 0], 0.4, 2, 0.3);
+      Render.organism(g, i, i === EUK ? 58 : i === BACT ? 36 : 44, Render.COLORS[[1, 2, 0][i]], [i === BACT ? 1 : 0, i === VIR ? 0 : 1, 0, 0, 0, 0, 0, 0], 0.4, 2, 0.3);
       s.textContent = o.kind;
       b.append(c, s);
       b.onclick = () => { org = i; store.set('org', i); syncOrg(); onPick && onPick(i); };
@@ -258,6 +260,7 @@
     show('lobby');
   }
   function showEnd(st, you, host) {
+    hud.shop(false);
     const rank = st.findIndex(p => p.idx === you), me = st[rank], s = me.stats;
     unlockScreen();
     $('endTitle').textContent = rank === 0 ? 'You rule the dish' : `${rank + 1}${['st', 'nd', 'rd'][rank] || 'th'} of ${st.length}`;
@@ -295,15 +298,17 @@
 
   /* ================= in-match display ================= */
   const hud = {
-    tipUntil: 0, offerKey: '', wasDead: false, seen: {},
-    reset() { this.offerKey = ''; this.seen = {}; this.wasDead = false; this.tipUntil = 0; $('offer').hidden = true; $('tip').textContent = ''; this.boardAt = 0; },
+    tipUntil: 0, wasDead: false, seen: {}, up: null, bought: {}, shopKey: '', last: null, missionType: -1,
+    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.missionType = -1; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = 0; },
     tip(text, secs) { $('tip').textContent = text; this.tipUntil = performance.now() + (secs || 5) * 1000; },
     once(key, text, secs) { if (!this.seen[key]) { this.seen[key] = 1; this.tip(text, secs); return true; } return false; },
     event(e, s) {
       const mine = e.o === s.me, near = Math.abs(e.x - s.cx) < 420 && Math.abs(e.y - s.cy) < 420;
       view.effect(e, mine);
       if (!mine && !near) return;
-      const name = ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj'][e.k];
+      const name = ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin'][e.k];
+      if (mine && e.k === EV.LEAD) this.once('lead', 'Your unit died. You now lead its closest relative.', 4);
+      if (mine && e.k === EV.MISSION) this.tip('Mission complete', 2.5);
       if (name && (mine || e.k === EV.LYSIS)) Sound.play(name);
     },
     update(s) {
@@ -312,9 +317,9 @@
       const drying = s.wetR < S.CFG.dishR - 1;
       $('phase').textContent = drying ? 'Agar is drying' : '';
       $('clock').className = left <= 30 ? 'late' : '';
-      $('evoText').textContent = org === VIR ? `${me.count} virions, ${me.hosts} hosts` : `${me.count} ${me.count === 1 ? 'cell' : 'cells'}`;
-      $('evoBar').style.width = Math.round(100 * s.progress) + '%';
-      this.action(s, org); this.offer(s, org); this.tips(s, org, me, drying);
+      $('evo').textContent = org === VIR ? `${me.count} virions, ${me.hosts} hosts` : `${me.count} ${me.count === 1 ? 'cell' : 'cells'}`;
+      this.last = s;
+      this.action(s, org); this.money(s, org); this.mission(s, org); this.genes(s, org); this.tips(s, org, me, drying);
       if (performance.now() - (this.boardAt || 0) > 400) { this.boardAt = performance.now(); this.board(s); }
     },
     board(s) {
@@ -334,41 +339,83 @@
       $('act').className = s.mode === 2 ? 'ready mate' : s.mode ? 'ready' : '';
       $('actRing').style.strokeDasharray = `${Math.round(s.frac * 100)} 100`;
     },
-    offer(s, org) {
-      const key = s.offer.length ? s.level + ':' + s.offer + ':' + s.pending : '';
-      if (key === this.offerKey) return;
-      this.offerKey = key;
-      $('offer').hidden = !key;
-      if (!key) return;
-      Sound.play('offer');
-      const have = s.players[s.me].up;
-      $('cards').replaceChildren(...s.offer.map(u => {
-        const def = UPGRADES[org][u], b = document.createElement('button'), h = document.createElement('b'), bar = document.createElement('i');
-        h.textContent = def.name;
-        for (let k = 0; k < S.CFG.upgradeMax; k++) { const m = document.createElement('u'); if (k <= have[u]) m.className = 'on'; bar.append(m); }
-        b.append(h, span(def.text), bar);
-        b.onclick = () => choose(u);
-        return b;
-      }));
+    prices(s, org) { return UPGRADES[org].map((_, u) => { const l = s.players[s.me].up[u]; return l < S.CFG.upgradeMax ? S.CFG.price[l] : Infinity; }); },
+    money(s, org) {
+      const can = this.prices(s, org).some(p => p <= s.nt);
+      $('nt').textContent = s.nt;
+      $('shopOpen').className = can ? 'can' : '';
+      if (can) this.once('shop', 'You can afford a mutation. Tap the green button.', 4);
+      if (!$('shop').hidden) this.fillShop(s, org);
+    },
+    /* Solo play waits while the shop is open; a shared match goes on. */
+    shop(open) {
+      $('shop').hidden = !open; this.shopKey = '';
+      if (session && session.members && !session.online) session.paused = open;
+      if (open && this.last) this.fillShop(this.last, myOrg(this.last));
+    },
+    fillShop(s, org) {
+      const have = s.players[s.me].up, key = org + ':' + have + ':' + s.nt;
+      if (key === this.shopKey) return;
+      this.shopKey = key;
+      $('shopNt').textContent = s.nt + ' nucleotides';
+      const price = this.prices(s, org), box = $('cards');
+      if (box.children.length !== price.length || box.dataset.org !== String(org)) {     // build once, then only update, so taps are never lost
+        box.dataset.org = org;
+        box.replaceChildren(...UPGRADES[org].map((def, u) => {
+          const b = document.createElement('button'), h = document.createElement('b'), bar = document.createElement('i');
+          h.textContent = def.name;
+          for (let k = 0; k < S.CFG.upgradeMax; k++) bar.append(document.createElement('u'));
+          b.append(h, document.createElement('em'), span(def.text), bar);
+          b.onclick = () => choose(u);
+          return b;
+        }));
+      }
+      [...box.children].forEach((b, u) => {
+        b.disabled = !(price[u] <= s.nt);
+        b.querySelector('em').textContent = price[u] === Infinity ? 'Max' : price[u];
+        b.querySelectorAll('u').forEach((q, k) => { q.className = k < have[u] ? 'on' : ''; });
+      });
+    },
+    mission(s, org) {
+      const m = s.mission;
+      $('mission').hidden = !m;
+      if (!m) { this.missionType = -1; return; }
+      const name = MISSIONS[m.type];
+      const mobKind = s.players[s.me].up[S.UP[VIR].hostjump] ? 'bacteria' : 'algae';
+      $('missionText').textContent = name === 'race' ? (m.touched ? 'Now reach the finish' : 'Race through the acid to the finish')
+        : name === 'mob' ? (org === VIR ? `Infect ${m.goal} of the marked ${mobKind}` : `Clear ${m.goal} of the marked bacteria`)
+          : name === 'gather' ? `Collect ${m.goal} nucleotides` : [`Divide ${m.goal} times`, `Engulf ${m.goal} bacteria`, `Burst ${m.goal} hosts`][org];
+      $('missionInfo').textContent = `${m.goal > 1 ? m.n + ' of ' + m.goal + ', ' : ''}${m.left} s left, reward ${m.reward}`;
+      $('missionBar').style.width = Math.round(100 * Math.min(1, m.n / m.goal)) + '%';
+    },
+    /* Announces mutations gained by mating or conjugation. */
+    genes(s, org) {
+      const up = s.players[s.me].up;
+      if (this.up) up.forEach((v, u) => {
+        if (v <= this.up[u] || !UPGRADES[org][u]) return;
+        if (this.bought[u] > 0) this.bought[u]--; else this.tip('New gene from your partner: ' + UPGRADES[org][u].name, 3);
+      });
+      this.up = up;
     },
     tips(s, org, me, drying) {
       if (s.dead) { this.tip(`Your lineage died out. New cell in ${Math.ceil(s.respawn)}`, 0.5); if (!this.wasDead) Sound.play('dead'); this.wasDead = true; return; }
       this.wasDead = false;
       if (performance.now() < this.tipUntil) return;
       if ($('tip').textContent) $('tip').textContent = '';
+      const near = s.features.find(f => Math.hypot(f.x - s.cx, f.y - s.cy) < f.r + 190);
+      if (near && this.once('f' + near.type, ['Acid burns everything that crosses it. Swim fast, or go around.', 'Sugar crystal: it keeps shedding nutrients.', 'Copper crystal: deadly to bacteria and viruses that touch it.', 'Salt crystal: the brine around it slows you down.'][near.type], 4)) return;
       if (drying && this.once('dry', 'The agar is drying out. Stay inside the red line.', 5)) return;
-      if (this.once('move', matchMedia('(pointer:coarse)').matches ? 'Drag anywhere to swim' : 'Swim with the arrow keys or by dragging. Space for the round button.', 4)) return;
+      if (this.once('move', matchMedia('(pointer:coarse)').matches ? 'You lead the marked cell. Drag anywhere to swim, and your relatives follow.' : 'You lead the marked cell. Use the arrow keys or drag; press Space for the round button.', 5)) return;
       if (org === BACT) {
         if (this.once('b1', 'Swim over the amber nutrients. Three of them, and you divide.', 5)) return;
         if (s.mode === 1 && this.once('b2', 'Wild bacteria nearby: conjugate to share your plasmid and recruit them', 5)) return;
       } else if (org === EUK) {
-        if (this.once('e1', 'Engulf bacteria to store energy. Tan ones are wild.', 5)) return;
+        if (this.once('e1', 'Engulf bacteria to store energy. Gray and tan ones are wild.', 5)) return;
         if (s.mode === 1 && this.once('e2', 'Enough energy: press Divide for mitosis', 5)) return;
-        if (s.mode === 2 && this.once('e3', 'Another eukaryote is close: press Mate for an offspring and a new trait', 5)) return;
+        if (s.mode === 2 && this.once('e3', 'Another eukaryote is close: press Mate for an offspring, and maybe one of its mutations', 5)) return;
       } else {
-        if (this.once('v1', 'Touch a bacterium to infect it. Outside a host, you decay.', 5)) return;
+        if (this.once('v1', 'Touch an alga or amoeba to infect it. Outside a host, you decay.', 5)) return;
         if (me.hosts && this.once('v2', 'Copies are building up. Burst now, or wait for more.', 5)) return;
-        if (!me.up[S.UP[VIR].hostjump] && s.level > 0) this.once('v3', 'Amoebas digest you until you have the Host jump mutation', 5);
       }
     },
   };
@@ -379,7 +426,13 @@
     const c = s.cells.find(q => q.owner === s.me);
     return (lastOrg = c ? c.kind : lastOrg);
   }
-  function choose(u) { if (!session) return; session.pick(u); Sound.play('pick'); $('offer').hidden = true; }
+  function choose(u) {
+    const s = hud.last;
+    if (!session || !s || !(hud.prices(s, myOrg(s))[u] <= s.nt)) return;
+    hud.bought[u] = (hud.bought[u] || 0) + 1;
+    session.buy(u); Sound.play('pick');
+    if (session.members && !session.online) session.refresh();
+  }
   function act() { if (session && session.act) session.act(); if (navigator.vibrate) navigator.vibrate(12); }
 
   /* ================= controls ================= */
@@ -388,6 +441,7 @@
   const canvas = $('dish');
   canvas.addEventListener('pointerdown', e => {
     if (document.body.dataset.screen !== 'hud' || stickId !== null) return;
+    if (!$('shop').hidden) { hud.shop(false); return; }
     stickId = e.pointerId; sx = e.clientX; sy = e.clientY;
     try { canvas.setPointerCapture(stickId); } catch (err) { /* pointer already gone */ }
     $('stick').hidden = false; $('stick').style.left = sx + 'px'; $('stick').style.top = sy + 'px';
@@ -422,7 +476,8 @@
     if (document.body.dataset.screen !== 'hud' || e.metaKey || e.ctrlKey) return;
     if (DIRS[e.code]) { keys.add(e.code); steerKeys(); e.preventDefault(); }
     else if (e.code === 'Space') { if (!e.repeat) act(); e.preventDefault(); }
-    else if (/^Digit[123]$/.test(e.code)) { const b = $('cards').children[+e.code[5] - 1]; if (b && !$('offer').hidden) b.click(); }
+    else if (e.code === 'KeyE') hud.shop($('shop').hidden);
+    else if (/^Digit[1-8]$/.test(e.code) && !$('shop').hidden) { const b = $('cards').children[+e.code[5] - 1]; if (b) b.click(); }
   });
   addEventListener('keyup', e => { if (keys.delete(e.code)) steerKeys(); });
   addEventListener('blur', () => { if (keys.size) { keys.clear(); steerKeys(); } });
@@ -443,6 +498,8 @@
   $('leaveLobby').onclick = leave;
   $('endHome').onclick = leave;
   $('again').onclick = () => { document.body.dataset.screen = ''; if (session) session.again(); else leave(); };
+  $('shopOpen').onclick = () => hud.shop($('shop').hidden);
+  $('shopClose').onclick = () => hud.shop(false);
   // Two taps to leave, so a stray thumb does not end the match.
   let leaveArmed = 0;
   $('menu').onclick = () => {

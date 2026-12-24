@@ -20,12 +20,12 @@
 
 <main id="home" class="screen">
   <h1>Petri</h1>
-  <p class="lead">One cell. One dish. Leave more descendants than anyone else.</p>
+  <p class="lead">Lead your lineage. Leave more descendants than anyone else.</p>
   <div id="orgs" role="radiogroup" aria-label="Choose your organism"></div>
   <p id="orgText"></p>
   <div class="fields">
     <input id="name" aria-label="Your name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Your name">
-    <select id="minutes" aria-label="Match length"><option value="2">2 min</option><option value="4" selected>4 min</option><option value="6">6 min</option><option value="10">10 min</option></select>
+    <select id="minutes" aria-label="Match length"><option value="2">2 min</option><option value="4">4 min</option><option value="6" selected>6 min</option><option value="10">10 min</option></select>
   </div>
   <button id="solo" class="big">Play now</button>
   <div id="multi" class="row">
@@ -53,8 +53,15 @@
     <button id="mute" aria-label="Sound on or off"></button>
   </div>
   <ol id="board"></ol>
-  <div id="evo"><span id="evoText"></span><i><b id="evoBar"></b></i></div>
-  <div id="offer" hidden><p>Pick a mutation</p><div id="cards"></div></div>
+  <div id="left">
+    <div id="evo"></div>
+    <button id="shopOpen"><b id="nt">0</b> nucleotides<span id="shopHint">Upgrade</span></button>
+  </div>
+  <div id="mission" hidden><b id="missionText"></b><span id="missionInfo"></span><i><b id="missionBar"></b></i></div>
+  <div id="shop" hidden>
+    <header><b>Mutations</b><span id="shopNt"></span><button id="shopClose" aria-label="Close">✕</button></header>
+    <div id="cards"></div>
+  </div>
   <p id="tip" role="status"></p>
   <button id="act"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="actRing" cx="50" cy="50" r="45" pathLength="100"/></svg><span id="actText">Divide</span></button>
   <div id="stick" hidden><i></i></div>
