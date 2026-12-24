@@ -150,6 +150,69 @@
     (kind === BACT ? bacterium : kind === EUK ? eukaryote : virion)(g, r, col, up || NONE, t, seed || 0, type, e);
   }
 
+  /* The leader's crown, centered at x, y; r is half its width. */
+  function tiara(g, x, y, r) {
+    g.beginPath(); g.moveTo(x - r, y + r * 0.7);
+    for (const [px, py] of [[-1, -0.5], [-0.45, 0.05], [0, -0.85], [0.45, 0.05], [1, -0.5], [1, 0.7]]) g.lineTo(x + px * r, y + py * r);
+    g.closePath(); g.lineJoin = 'round';
+    g.strokeStyle = '#fff'; g.lineWidth = r * 0.5; g.stroke(); g.strokeStyle = INK; g.lineWidth = r * 0.24; g.stroke();
+    g.fillStyle = '#ffc21a'; g.fill();
+  }
+
+  /* The whole dish at a glance. Three states, as in strategy games: never visited (dark), visited (dim, terrain only),
+   * and in view of the led unit (bright, rivals shown). Blooms, the crown and the mission target show through the fog. */
+  class MiniMap {
+    constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.fog = document.createElement('canvas'); this.fog.width = this.fog.height = 192; this.reset(); }
+    reset() {
+      const f = this.fog.getContext('2d');
+      f.globalCompositeOperation = 'source-over'; f.fillStyle = '#23454d'; f.fillRect(0, 0, 192, 192);
+      f.globalCompositeOperation = 'destination-out';
+    }
+    draw(s, now) {
+      const size = this.c.clientWidth;
+      if (!size) return;
+      const d = Math.min(2, root.devicePixelRatio || 1), g = this.g, R = CFG.dishR, k = size / 2 / (R + 40), V = CFG.vision;
+      if (this.c.width !== Math.round(size * d)) this.c.width = this.c.height = Math.round(size * d);
+      const own = s.cells.filter(c => c.owner === s.me || c.by === s.me), led = !s.dead;
+      const f = this.fog.getContext('2d'), fk = 96 / R;
+      const lift = (x, y, r) => {
+        const q = f.createRadialGradient(96 + x * fk, 96 + y * fk, r * fk * 0.75, 96 + x * fk, 96 + y * fk, r * fk);
+        q.addColorStop(0, '#000'); q.addColorStop(1, 'rgba(0,0,0,0)'); f.fillStyle = q; f.beginPath(); f.arc(96 + x * fk, 96 + y * fk, r * fk, 0, TAU); f.fill();
+      };
+      for (const c of own) if (c.id !== s.lead) lift(c.x, c.y, V.kin);
+      if (led) lift(s.cx, s.cy, V.lead);
+
+      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, size, size);
+      g.translate(size / 2, size / 2); g.scale(k, k);
+      const disk = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+      const spot = (x, y, r, col) => { disk(x, y, r + 14, '#fff'); disk(x, y, r, col); };
+      disk(0, 0, R + 40, '#fffdf4');
+      g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip();
+      g.fillStyle = '#b98a4b'; g.fillRect(-R, -R, 2 * R, 2 * R);
+      disk(0, 0, s.wetR, '#f4dc95');
+      for (const q of s.features) disk(q.x, q.y, q.r, ['#f0643c', '#ffffff', '#2f8fd8', '#9fb0b8', '#4a72e6'][q.type]);
+      g.drawImage(this.fog, -R, -R, 2 * R, 2 * R);
+      g.fillStyle = 'rgba(28,43,51,.34)'; g.beginPath(); g.rect(-R, -R, 2 * R, 2 * R);     // visited, but not in view now
+      if (led) g.arc(s.cx, s.cy, V.lead, 0, TAU, true);
+      g.fill('evenodd');
+      if (s.wetR < R - 1) { g.strokeStyle = '#ff5a72'; g.lineWidth = 26; g.beginPath(); g.arc(0, 0, s.wetR, 0, TAU); g.stroke(); }
+      if (s.bloom) {
+        disk(s.bloom.x, s.bloom.y, CFG.bloom.r, '#7fc24a'); g.strokeStyle = s.bloom.holder >= 0 ? color(s.bloom.holder) : '#fff'; g.lineWidth = 34; g.stroke();
+      }
+      g.restore();
+      for (const c of s.cells) {
+        if (c.hidden || c.owner === s.me || c.by === s.me || !led || Math.hypot(c.x - s.cx, c.y - s.cy) > V.lead) continue;
+        if (c.owner >= 0) disk(c.x, c.y, c.kind === EUK ? 46 : 30, color(c.owner));
+        else if (c.lvl >= 3) disk(c.x, c.y, c.kind === EUK ? 36 : 22, INK);
+      }
+      for (const c of own) disk(c.x, c.y, c.kind === EUK ? 46 : 30, color(s.me));
+      const m = s.mission;
+      if (m && (m.x || m.y)) { g.strokeStyle = '#fff'; g.lineWidth = 60; g.beginPath(); g.arc(m.x, m.y, 85, 0, TAU); g.stroke(); g.strokeStyle = '#1d9a55'; g.lineWidth = 34; g.stroke(); }
+      if (s.crown && s.crown.idx !== s.me) { spot(s.crown.x, s.crown.y, 48, color(s.crown.idx)); tiara(g, s.crown.x, s.crown.y - 150, 105); }
+      if (led) spot(s.cx, s.cy, 62 + (Math.sin(now * 4) > 0 ? 8 : 0), color(s.me));
+    }
+  }
+
   class View {
     constructor(canvas) {
       this.c = canvas; this.g = canvas.getContext('2d');
@@ -184,6 +247,11 @@
       else if (e.k === EV.MISSION && mine) { ring(130, 1, '#ffffff'); add(16, { col: '#1d9a55', r: 5 }); }
       else if (e.k === EV.DIGEST) { ring(30, 0.4, '#1d9a55'); add(3, { r: 2.5, col: '#1d9a55' }); }
       else if (e.k === EV.SPORE) ring(30, 0.6, '#ffffff');
+      else if (e.k === EV.RAID) { ring(80, 0.6, '#ffc21a'); if (mine) add(12, { col: '#ffc21a', r: 5 }); }
+      else if (e.k === EV.LEVEL) ring(44, 0.7, '#1c2b33');
+      else if (e.k === EV.BLOOM) ring(CFG.bloom.r, 1.2, '#1d9a55');
+      else if (e.k === EV.CROWN) ring(100, 1, '#ffc21a');
+      else if (e.k > EV.PAY && mine) this.fx.push({ text: '+' + (e.k - EV.PAY), x: e.x, y: e.y - 14, t: 0, life: 1 });
       else if (e.k === EV.COIN && mine) ring(16, 0.3, '#ffffff');
     }
 
@@ -208,6 +276,7 @@
       g.scale(s, s); g.translate(-this.x, -this.y);
       this.dish(g, a.wetR + (b.wetR - a.wetR) * k, hw, hh);
 
+      if (b.bloom) this.bloom(g, b.bloom, names, now);
       this.features(g, b.features, now, hw, hh);
       if (b.mission) this.goal(g, b.mission, now);
 
@@ -256,13 +325,15 @@
       this.labels(g, list, b, names, me);
     }
 
-    /* What a cell means to this player: 1 it can attack or infect it, -1 it can be attacked by it, 0 neither. */
+    /* What a cell means to this player: 1 preferred target, 0.5 possible but slow, -1 and -0.5 the same the other way around, 0 neither. */
     relation(c, snap, me) {
       if (c.owner === me || c.kind === VIR && this.org === VIR) return 0;
       const mine = snap.players[me], line = c.owner >= 0 ? snap.players[c.owner] : STRAINS[c.kind][c.strain];
-      if (c.kind !== VIR && (S.targetsOf(this.org, mine.type, mine.up) & (1 << TYPES[c.kind][line.type].cls)) && !(this.org === VIR && c.infected)) return 1;
+      if (c.kind !== VIR && (S.targetsOf(this.org, mine.type, mine.up) & (1 << TYPES[c.kind][line.type].cls)) && !(this.org === VIR && c.infected)) return this.org !== VIR || TYPES[VIR][mine.type].targets.includes(TYPES[c.kind][line.type].cls) ? 1 : 0.5;
+      if (this.org === EUK && c.kind === BACT) return 0.5;
       if (this.org === VIR || (c.owner < 0 && c.kind === EUK && !TYPES[EUK][line.type].hunts) || (c.owner < 0 && c.kind === BACT)) return 0;
-      return S.targetsOf(c.kind, line.type, line.up) & (1 << TYPES[this.org][mine.type].cls) ? -1 : 0;
+      if (S.targetsOf(c.kind, line.type, line.up) & (1 << TYPES[this.org][mine.type].cls)) return -1;
+      return c.owner >= 0 && c.kind === EUK && this.org === BACT ? -0.5 : 0;
     }
     targets(g, list, snap, me) {
       const lead = list.find(q => q.c.id === snap.lead);
@@ -271,7 +342,7 @@
       for (const q of list) {
         q.rel = this.relation(q.c, snap, me);
         if (!q.rel || Math.hypot(q.x - this.x, q.y - this.y) > 380) continue;
-        g.strokeStyle = q.rel > 0 ? 'rgba(255,255,255,.95)' : 'rgba(224,48,74,.8)'; g.lineWidth = 3; g.setLineDash(q.rel > 0 ? [] : [5, 5]);
+        g.strokeStyle = q.rel > 0 ? 'rgba(255,255,255,.95)' : 'rgba(224,48,74,.8)'; g.lineWidth = Math.abs(q.rel) < 1 ? 1.5 : 3; g.setLineDash(q.rel > 0 ? [] : [5, 5]);
         g.beginPath(); g.arc(q.x, q.y, q.c.r * (q.c.kind === EUK ? 1.2 : 1.35) + 5, 0, TAU); g.stroke();
       }
       g.setLineDash([]);
@@ -321,6 +392,15 @@
       g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.strokeText(text, x, y);
       g.fillStyle = col; g.fillText(text, x, y);
     }
+    /* The contested nutrient bloom, ringed in the color of the lineage that holds it. */
+    bloom(g, m, names, now) {
+      const r = CFG.bloom.r, col = m.holder >= 0 ? color(m.holder) : '#ffffff';
+      g.fillStyle = 'rgba(120,190,70,.42)'; g.beginPath(); g.arc(m.x, m.y, r, 0, TAU); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 12; g.stroke();
+      g.strokeStyle = col; g.lineWidth = 7; g.beginPath(); g.arc(m.x, m.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, m.left / CFG.bloom.secs)); g.stroke();
+      this.tag(g, 'Nutrient bloom', m.x, m.y - r - 26, INK, 17);
+      this.tag(g, m.holder >= 0 ? 'Held by ' + (names[m.holder] || '') : 'Open', m.x, m.y - r - 9, m.holder >= 0 ? D(col) : INK, 14);
+    }
     goal(g, m, now) {
       if (S.MISSIONS[m.type] !== 'race') return;
       g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(m.x, m.y, 55, 0, TAU); g.fill();
@@ -346,7 +426,10 @@
         if (c.owner >= 0 || c.kind === VIR) continue;
         if (c.mob) { g.strokeStyle = '#1d9a55'; g.lineWidth = 3.5; g.setLineDash([9, 6]); g.beginPath(); g.arc(x, y, c.r + 9, 0, TAU); g.stroke(); g.setLineDash([]); }
         const q = STRAINS[c.kind][c.strain];
-        if (Math.hypot(x - this.x, y - this.y) < 170) this.tag(g, TYPES[c.kind][q.type].name + (q.name ? ', ' + q.name : ''), x, y - c.r - 10, INK, 12);
+        if (Math.hypot(x - this.x, y - this.y) < 170) this.tag(g, `Level ${c.lvl} ${TYPES[c.kind][q.type].name}${q.name ? ', ' + q.name : ''}`, x, y - c.r - 10, INK, 12);
+        // One pip for each level above the first.
+        g.fillStyle = INK; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+        for (let k = 1; k < c.lvl; k++) { g.beginPath(); g.arc(x + (k - c.lvl / 2) * 9, y + c.r + 10, 3.2, 0, TAU); g.stroke(); g.fill(); }
       }
     }
 
@@ -405,7 +488,8 @@
       for (const p of this.fx) {
         const q = p.t / p.life;
         g.globalAlpha = 1 - q;
-        if (p.ring) { g.strokeStyle = p.col; g.lineWidth = 5 * (1 - q) + 1; g.beginPath(); g.arc(p.x, p.y, p.ring * (0.3 + 0.7 * Math.sqrt(q)), 0, TAU); g.stroke(); }
+        if (p.text) this.tag(g, p.text, p.x, p.y - 34 * q, '#14683a', 22);
+        else if (p.ring) { g.strokeStyle = p.col; g.lineWidth = 5 * (1 - q) + 1; g.beginPath(); g.arc(p.x, p.y, p.ring * (0.3 + 0.7 * Math.sqrt(q)), 0, TAU); g.stroke(); }
         else { const d = p.s * p.t * (1 - q * 0.4); g.fillStyle = p.col; g.beginPath(); g.arc(p.x + Math.cos(p.a) * d, p.y + Math.sin(p.a) * d, p.r * (1 - q * 0.5), 0, TAU); g.fill(); }
       }
       g.globalAlpha = 1;
@@ -421,8 +505,9 @@
         const q = sum[o], n = names[o] || '';
         g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(n, q.x / q.n, q.top - 14);
         g.fillStyle = D(color(+o)); g.fillText(n, q.x / q.n, q.top - 14);
+        if (snap.crown && snap.crown.idx === +o) tiara(g, q.x / q.n, q.top - 38, 13);
       }
     }
   }
-  root.PetriRender = { View, organism, color, COLORS, INK };
+  root.PetriRender = { View, MiniMap, tiara, organism, color, COLORS, INK };
 })(self);

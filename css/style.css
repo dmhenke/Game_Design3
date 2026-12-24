@@ -62,13 +62,15 @@ select{width:auto}
 #board li.me{font-weight:800}
 #board .dot{width:10px;height:10px}
 #board .n{overflow:hidden;text-overflow:ellipsis}
-#board .s{margin-left:auto;font-variant-numeric:tabular-nums}
+#board .s{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
 #left{position:absolute;top:calc(60px + var(--t));left:calc(10px + var(--l));display:grid;gap:6px;justify-items:start}
 #evo{white-space:nowrap;background:rgba(255,253,244,.86);border-radius:12px;padding:6px 10px;font-size:14px;font-weight:700}
 #shopOpen{min-height:48px;padding:5px 12px 6px;text-align:left;font-size:13px;line-height:1.15;background:rgba(20,51,59,.86)}
 #shopOpen>b{font-size:20px}#shopOpen span{display:none;font-size:14px}
 #shopOpen.can{background:#1d8049}#shopOpen.rare{background:#b85600}#shopOpen.can span{display:block}
-#mission{position:absolute;left:0;right:0;top:calc(178px + var(--t));margin:auto;width:fit-content;max-width:min(340px,calc(100% - 20px));background:var(--tape);border-radius:12px;padding:6px 14px 10px;text-align:center;line-height:1.25;font-size:15px}
+#map{position:absolute;top:calc(156px + var(--t));left:calc(10px + var(--l));width:104px;height:104px;border-radius:50%;box-shadow:0 2px 10px rgba(6,24,30,.4)}
+#board .crown{flex:none;width:16px;height:16px}
+#mission{position:absolute;left:calc(122px + var(--l));right:calc(10px + var(--r));top:calc(168px + var(--t));margin:auto;width:fit-content;max-width:340px;background:var(--tape);border-radius:12px;padding:6px 14px 10px;text-align:center;line-height:1.25;font-size:15px}
 #mission>b{display:block;font-weight:800}#mission span{font-size:14px;font-variant-numeric:tabular-nums}
 #mission i{display:block;height:7px;border-radius:4px;background:#d9cfae;overflow:hidden;margin-top:4px}
 #missionBar{display:block;height:100%;width:0;background:#1d9a55}
@@ -105,7 +107,7 @@ select{width:auto}
   #home{display:grid;grid-template-columns:1fr 1fr}#home>*{grid-column:1/-1}#home>#solo{grid-column:1}#home>#multi{grid-column:2;align-items:center}
   #solo,#start{min-height:48px;font-size:18px}#multi button{padding-inline:8px}
   #home>h1{display:none}#home>.lead{display:none}.org canvas{aspect-ratio:auto}#orgText,#lobbyText{min-height:0;font-size:13.5px}.org canvas{height:34px}.org{padding:2px 4px 5px}.types canvas{height:26px}
-  #mission{top:calc(62px + var(--t));max-width:calc(100% - 380px)}
+  #mission{left:0;right:0;top:calc(62px + var(--t));max-width:calc(100% - 380px)}
   #cards{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}#cards button{grid-template-columns:1fr;font-size:14px}#cards i{align-self:auto}#shop{width:calc(100% - 16px - var(--l) - var(--r))}
   #tip{bottom:calc(14px + var(--b));max-width:calc(100% - 300px)}
 }
@@ -113,6 +115,7 @@ select{width:auto}
   #home>.lead{display:none}h1{font-size:38px}.org canvas{height:48px}
 }
 @media (max-width:350px){
+  #board{width:128px;font-size:13px}
   .org{font-size:12.5px}h1{font-size:42px}.screen{padding:14px;gap:9px}#orgText{font-size:13.5px}.types button{font-size:11px}#multi button{font-size:14px;padding-inline:8px}#code{padding:0 6px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}button:active{transform:none}}

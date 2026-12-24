@@ -1,17 +1,18 @@
 /* Binary snapshots, host to player. Compact enough for phones: about 12 bytes per cell in view. */
 (function (root) {
   'use strict';
-  const VERSION = 3, HEAD = 56, PLAYER = 11;
+  const VERSION = 4, HEAD = 64, PLAYER = 11;
 
   /* Everything player `me` needs to draw one frame. view = {w, h}: half-size of the visible area in world units. */
   function encode(g, me, seq, view, events) {
     const p = g.players[me], vw = view.w + 60, vh = view.h + 60;
     const seen = o => Math.abs(o.x - p.cx) < vw && Math.abs(o.y - p.cy) < vh;
     const cells = g.cells.filter(c => c.owner === me || (c.inf && c.inf.owner === me) || seen(c));
+    const features = g.features.filter(f => (p.known && p.known.has(f)) || (Math.abs(f.x - p.cx) < vw + f.r + 90 && Math.abs(f.y - p.cy) < vh + f.r + 90));   // the rest stays in the fog
     const food = g.food.filter(seen);
     const nts = g.nts.filter(seen), m = p.mission;
     const evs = events.filter(seen).slice(0, 255);
-    const buf = new ArrayBuffer(HEAD + g.players.length * PLAYER + g.features.length * 6 + cells.length * 12 + (food.length + nts.length) * 6 + evs.length * 6);
+    const buf = new ArrayBuffer(HEAD + g.players.length * PLAYER + features.length * 6 + cells.length * 12 + (food.length + nts.length) * 6 + evs.length * 6);
     const d = new DataView(buf);
     let i = 0;
     const u8 = v => { d.setUint8(i, Math.max(0, Math.min(255, Math.round(v)))); i += 1; };
@@ -28,21 +29,24 @@
     u8(a.mode); u8(a.frac * 255);
     u8(!p.count && !p.hosts ? 1 + (3 - p.respawn) * 50 : 0);
     i16(p.cx); i16(p.cy);
-    u16(cells.length); u16(food.length); u8(nts.length); u8(evs.length); u8(g.features.length);
+    u16(cells.length); u16(food.length); u8(nts.length); u8(evs.length); u8(features.length);
+    const b = g.bloom, k = g.crown >= 0 ? g.players[g.crown] : null;
+    i16(b ? b.x : 0); i16(b ? b.y : 0); u8(b ? Math.max(1, Math.ceil(b.left)) : 0); u8(b ? b.holder + 1 : 0);
+    u8(g.crown + 1); i16(k ? k.cx : 0); i16(k ? k.cy : 0); u8(m ? m.rival + 1 : 0);
     i = HEAD;
     for (const q of g.players) {
       u16(q.score); u8(q.count); u8(q.hosts); u8(q.type);
       // Mutation levels in half steps, four bits each.
       for (let k = 0; k < 12; k += 2) u8(Math.round((q.up[k] || 0) * 2) | (Math.round((q.up[k + 1] || 0) * 2) << 4));
     }
-    for (const f of g.features) { u8(f.type); u8(f.r); i16(f.x); i16(f.y); }
+    for (const f of features) { u8(f.type); u8(f.r); i16(f.x); i16(f.y); }
     for (const c of cells) {
       u16(c.id);
       u8(c.kind | (c.inf ? 4 : 0) | (c.shield > 0 ? 8 : 0) | (c.immune > 0 ? 16 : 0) | (c.mob === me ? 32 : 0) | (g.hiddenFrom(p, c) ? 64 : 0) | (c.dormant > 0 ? 128 : 0));
       u8((c.owner + 1) | ((c.inf ? c.inf.owner + 1 : 0) << 4));
       i16(c.x); i16(c.y); u8(c.r * 5); u8(255 * c.hp / g.maxHp(c));
       u8(255 * (c.inf ? c.inf.t / g.latentTime(c, c.inf.owner) : c.kind === 2 ? Math.min(1, c.life / 20) : Math.min(1, c.e / 26)));
-      u8(c.strain);
+      u8(c.strain | (c.owner < 0 ? c.lvl << 4 : 0));
     }
     for (const f of food) { u16(f.id); i16(f.x); i16(f.y); }
     for (const f of nts) { u16(f.id); i16(f.x); i16(f.y); }
@@ -74,6 +78,12 @@
     s.respawn = rs ? (rs - 1) / 50 : 0; s.dead = rs > 0;
     s.cx = i16(); s.cy = i16();
     const nc = u16(), nf = u16(), nn = u8(), ne = u8(), nx = u8();
+    s.bloom = { x: i16(), y: i16(), left: u8(), holder: u8() - 1 };
+    if (!s.bloom.left) s.bloom = null;
+    s.crown = { idx: u8() - 1, x: i16(), y: i16() };
+    if (s.crown.idx < 0) s.crown = null;
+    const rival = u8() - 1;
+    if (s.mission) s.mission.rival = rival;
     i = HEAD;
     s.players = []; s.cells = []; s.food = []; s.nts = []; s.events = []; s.features = [];
     for (let k = 0; k < n; k++) {
@@ -88,6 +98,8 @@
         id, kind: f & 3, infected: !!(f & 4), shield: !!(f & 8), immune: !!(f & 16), mob: !!(f & 32), hidden: !!(f & 64), dormant: !!(f & 128),
         owner: (o & 15) - 1, by: (o >> 4) - 1, x: i16(), y: i16(), r: u8() / 5, hp: u8() / 255, ex: u8() / 255, strain: u8(),
       });
+      const c = s.cells[k];
+      c.lvl = c.strain >> 4; c.strain &= 15;
     }
     for (let k = 0; k < nf; k++) s.food.push({ id: u16(), x: i16(), y: i16() });
     for (let k = 0; k < nn; k++) s.nts.push({ id: u16(), x: i16(), y: i16() });

@@ -17,9 +17,9 @@ You steer one marked unit. Its parents and siblings follow loosely and forage on
 
 ### Starting types
 
-Every cell belongs to one of four classes. A type attacks only its target classes; other cells it just bumps into.
+Every cell belongs to one of four classes. Each type has preferred targets. Against other cells a fight takes far longer, or is not possible; see Battles.
 
-| Type | Class | Targets | Strength | Weakness |
+| Type | Class | Preferred targets | Strength | Weakness |
 |---|---|---|---|---|
 | E. coli | Gram-negative | Gram-negative | Fastest bacterium | No special defense |
 | Staph | Gram-positive | Protozoa | Takes less damage | Slow swimmer |
@@ -50,9 +50,34 @@ The order holds for every pair of starting types; the tests check it. Mutations 
 - Every other cell sees that virus only as a faint shimmer. They collide, and the virus scratches the cell. The Pattern receptors mutation lets a eukaryote see and digest such viruses.
 - Viruses cannot harm each other, but a cell that is already infected is closed to every other virus.
 
+## Battles
+
+| Rule | Prokaryote | Eukaryote | Virus |
+|---|---|---|---|
+| How it fights | Poisons cells it touches | Engulfs bacteria, bites smaller eukaryotes | Infects a host and bursts it |
+| What a fight costs | Energy for the toxin, then health | Health, as the prey struggles; a hard target hurts more | The virion itself; scraping along a wrong cell shortens its life |
+| Cell that is not a preferred target | Poison works at a fifth of the strength | Takes three times as long | Not possible, unless Host jump opens the class; such a host ripens 1.6 times slower |
+
+The winner earns nucleotides in proportion to the loser's size and difficulty. Difficulty rises with a wild cell's level and with every mutation the loser carries. Cells that die from the environment leave nucleotides for anyone.
+
+## Rivalry between players
+
+- **Raids.** Destroying a rival's unit pays extra points. If it is the unit the rival steers, the raider also takes 25% of the rival's saved nucleotides (at least 3, if there are that many).
+- **Crown.** After 45 seconds the player in front wears a crown. Everyone sees it on the map, and raids on that player pay double points.
+- **Blooms.** About every 100 seconds a nutrient bloom opens for 45 seconds, about equally far from all players. The lineage with the most units inside earns points and nucleotides. Larger units count more, and a tie pays nobody.
+- **Rival missions.** Some missions name a rival whose cells you have to take down.
+
+## Wild cells level up
+
+Wild cells rise from level 1 to 5 with time and with every meal. Each level adds health, size, speed, bite or toxin strength, and resistance to viruses. At level 3 a plain cell may turn into a mutant strain. From level 2, amoebas and ciliates chase players' cells, and from level 3 they also bite eukaryotes smaller than themselves.
+
+## Map and fog of war
+
+The round map shows the whole dish. Dark parts are unexplored. Visited parts show spills and crystals. Rivals and dangerous wild cells appear only close to the unit you steer. Blooms, the crown, and a mission's target show through the fog. The host's phone sends a player only the spills and crystals that player has found or can see on screen.
+
 ## Nucleotides, mutations, and missions
 
-Nucleotides (A, C, G, T) are the currency. They drift in the dish and spill from dead cells, and missions pay more. Once a player can afford a mutation, three are drawn to choose from. A player who saves 2.5 times the price also gets a fourth, picked at random, with 1.5 times the benefit at the normal cost. Every mutation has a benefit and a drawback, both shown on its card. The price rises with each purchase, and everything resets after the match. Solo play pauses while the choice is open; a shared match does not.
+Nucleotides (A, C, G, T) are the currency. They drift in the dish, battles pay them, and missions pay more. Once a player can afford a mutation, three are drawn to choose from. A player who saves 2.5 times the price also gets a fourth, picked at random, with 1.5 times the benefit at the normal cost. Every mutation has a benefit and a drawback, both shown on its card. The price rises with each purchase, and everything resets after the match. Solo play pauses while the choice is open; a shared match does not.
 
 ## The dish
 
@@ -65,7 +90,7 @@ There are at most five features, at least 380 units apart.
 | Copper crystal | Solid; inactivates viruses fastest, then kills bacteria, and harms eukaryotes little |
 | Salt crystal | Solid; the brine around it halves speed, and slows viruses more |
 
-Wild cells are the same types that players choose from. Some strains carry mutations such as CRISPR, a capsule or RNA interference, and these become more common as the match goes on. In the last third of a match the agar dries from the edge inward.
+Wild cells are the same types that players choose from. They level up as the match goes on. Some strains carry mutations such as CRISPR, a capsule or RNA interference, and these become more common as the match goes on. In the last third of a match the agar dries from the edge inward.
 
 ### Where the biology is simplified
 

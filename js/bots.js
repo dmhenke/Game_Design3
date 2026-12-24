@@ -41,8 +41,13 @@
       if (h) go(h.o, 1);
       if (g.actionState(p.idx).frac > 0.8 && g.rand() < 0.5) g.action(p.idx);
     }
+    // Rivals: go for a marked rival or the crowned leader when in reach, and contest blooms.
     const m0 = p.mission, race = m0 && S.MISSIONS[m0.type] === 'race';
     if (m0 && S.MISSIONS[m0.type] === 'mob') { const t = nearest(g.cells, x, y, c => c.mob === p.idx); if (t) go(t.o, 1.2); }
+    const prey = c => c.owner >= 0 && c.owner !== p.idx && !c.inf && c.shield <= 0 && g.line(c) && c.kind !== VIR && (p.targets & (1 << g.line(c).def.cls));
+    const foe = nearest(g.cells, x, y, c => prey(c) && (c.owner === g.crown || (m0 && m0.rival === c.owner)));
+    if (foe && foe.d < 600 && p.count > 3) go(foe.o, 1.1);
+    if (g.bloom && p.count > 2 && p.idx % 3 !== Math.floor(g.t / 100) % 3) { if (Math.hypot(g.bloom.x - x, g.bloom.y - y) > g.bloom.r * 0.5) go(g.bloom, 1.8); }
     if (race && p.count > 2) go(m0, 2.5);
     for (const f of g.features) {
       const d = Math.hypot(f.x - x, f.y - y), spill = f.type === S.FEATURE.ACID || f.type === S.FEATURE.BASE;

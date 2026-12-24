@@ -19,14 +19,14 @@
   const cleanOrg = o => (o === 1 || o === 2 ? o : 0), cleanType = t => (t === 1 || t === 2 || t === 3 ? t : 0);
   const typeName = m => TYPES[cleanOrg(m.org)][cleanType(m.type)].name;
 
-  const view = new Render.View($('dish'));
+  const view = new Render.View($('dish')), map = new Render.MiniMap($('map'));
   let org = cleanOrg(+store.get('org', '1')), type = cleanType(+store.get('type', '0')), session = null, attract = null;
   const input = { x: 0, y: 0 };
 
   /* ================= match feed: snapshots in, smooth frames out ================= */
   const feed = {
     snaps: [], names: [], offset: null, delay: 0.05, lastAt: 0,
-    reset(delay) { this.snaps = []; this.offset = null; this.delay = delay; this.lastAt = performance.now(); view.reset(); hud.reset(); },
+    reset(delay) { this.snaps = []; this.offset = null; this.delay = delay; this.lastAt = performance.now(); view.reset(); map.reset(); hud.reset(); },
     push(buf) {
       const s = Proto.decode(buf);
       if (!s) return;
@@ -260,6 +260,11 @@
     };
     orgBox.sync();
   }
+  function crownIcon() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32; c.className = 'crown'; Render.tiara(c.getContext('2d'), 16, 17, 12);
+    return c;
+  }
   const dot = i => { const d = document.createElement('span'); d.className = 'dot'; d.style.background = Render.color(i); return d; };
   const span = (t, cls) => { const e = document.createElement('span'); e.textContent = t; if (cls) e.className = cls; return e; };
 
@@ -284,6 +289,7 @@
     $('endText').textContent = me.org === BACT ? `${s.births} divisions, and a colony of ${Math.max(1, s.best)} at its peak.`
       : me.org === EUK ? `${s.engulfed} cells engulfed, ${s.births} offspring, ${s.matings} by mating.`
         : `${s.infected} hosts infected, ${s.births.toLocaleString('en-US')} virions released.`;
+    if (s.raids) $('endText').textContent += ` ${s.raids} rival ${s.raids === 1 ? 'cell' : 'cells'} destroyed.`;
     $('endList').replaceChildren(...st.map(p => {
       const li = document.createElement('li');
       if (p.idx === you) li.className = 'me';
@@ -316,15 +322,20 @@
   /* ================= in-match display ================= */
   const hud = {
     tipUntil: 0, wasDead: false, seen: {}, up: null, bought: {}, shopKey: '', offerKey: '', last: null, openAt: 0,
-    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.offerKey = ''; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = 0; },
+    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.offerKey = ''; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = this.mapAt = 0; this.hadBloom = false; this.crowned = -1; },
     tip(text, secs) { $('tip').textContent = text; this.tipUntil = performance.now() + (secs || 5) * 1000; },
     once(key, text, secs) { if (!this.seen[key]) { this.seen[key] = 1; this.tip(text, secs); return true; } return false; },
+    /* A message that may return, but not within `gap` seconds. */
+    rare(key, gap, text, secs) { const now = performance.now(); if (now - (this.seen[key] || -1e9) < gap * 1000) return; this.seen[key] = now; this.tip(text, secs); },
     event(e, s) {
       const mine = e.o === s.me, near = Math.abs(e.x - s.cx) < 420 && Math.abs(e.y - s.cy) < 420;
       view.effect(e, mine);
       if (!mine && !near) return;
-      const name = ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin', 'digest', ''][e.k];
+      if (mine && e.k > EV.PAY) this.once('pay', 'Beating a cell pays nucleotides: more for large, high-level and mutated ones. The fight costs you health or energy.', 5);
+      const name = e.k > EV.PAY ? 'coin' : ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin', 'digest', '', 'conj', 'dead'][e.k];
       if (mine && e.k === EV.LEAD) this.once('lead', 'Your unit died. You now lead its closest relative.', 4);
+      if (mine && e.k === EV.RAID) this.rare('raid', 8, 'Raid! You destroyed a rival\'s lead unit and took nucleotides.', 3);
+      if (mine && e.k === EV.ROBBED) this.rare('robbed', 15, 'A rival destroyed your lead unit and took some of your nucleotides.', 3.5);
       if (mine && e.k === EV.MISSION) this.tip('Mission complete', 2.5);
       if (name && (mine || e.k === EV.LYSIS)) Sound.play(name);
     },
@@ -332,12 +343,23 @@
       const me = s.players[s.me], org = myOrg(s), left = Math.max(0, Math.ceil(s.duration - s.t));
       $('time').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
       const drying = s.wetR < S.CFG.dishR - 1;
-      $('phase').textContent = drying ? 'Agar is drying' : '';
+      const b = s.bloom;
+      $('phase').textContent = b ? `Bloom ${b.left} s: ${b.holder < 0 ? 'open' : b.holder === s.me ? 'yours' : feed.names[b.holder] || ''}` : drying ? 'Agar is drying' : '';
+      this.rivalry(s);
       $('clock').className = left <= 30 ? 'late' : '';
       $('evo').textContent = org === VIR ? `${me.count} ${me.count === 1 ? 'virion' : 'virions'}, ${me.hosts} ${me.hosts === 1 ? 'host' : 'hosts'}` : `${me.count} ${me.count === 1 ? 'cell' : 'cells'}`;
       this.last = s;
       this.action(s, org); this.money(s, org); this.mission(s, org); this.genes(s, org); this.tips(s, org, me, drying);
       if (performance.now() - (this.boardAt || 0) > 400) { this.boardAt = performance.now(); this.board(s); }
+      if (performance.now() - (this.mapAt || 0) > 100) { this.mapAt = performance.now(); map.draw(s, performance.now() / 1000); }
+    },
+    /* Announces blooms and a new leader. */
+    rivalry(s) {
+      if (s.bloom && !this.hadBloom) { this.tip('A nutrient bloom has opened, green on your map. The lineage with the most units inside earns points and nucleotides.', 5); Sound.play('conj'); }
+      this.hadBloom = !!s.bloom;
+      const c = s.crown ? s.crown.idx : -1;
+      if (c >= 0 && c !== this.crowned) this.rare('crown' + (c === s.me), 25, c === s.me ? 'You are in the lead. Everyone can see you, and raids on you pay double.' : `${feed.names[c]} is in the lead. Follow the crown on the map: raids on them pay double.`, 4);
+      this.crowned = c;
     },
     board(s) {
       const order = s.players.map((p, i) => ({ i, score: p.score })).sort((a, b) => b.score - a.score);
@@ -346,7 +368,7 @@
       $('board').replaceChildren(...top.map(p => {
         const li = document.createElement('li');
         if (p.i === s.me) li.className = 'me';
-        li.append(dot(p.i), span(feed.names[p.i] || '', 'n'), span(p.score, 's'));
+        li.append(dot(p.i), span(feed.names[p.i] || '', 'n'), ...(s.crown && s.crown.idx === p.i ? [crownIcon()] : []), span(p.score, 's'));
         return li;
       }));
     },
@@ -409,6 +431,7 @@
       if (!m) { this.missionType = -1; return; }
       const name = MISSIONS[m.type];
       $('missionText').textContent = name === 'race' ? (m.touched ? 'Now reach the finish' : 'Race through the spill to the finish')
+        : name === 'rival' ? `Take down ${m.goal} of ${feed.names[m.rival] || 'a rival'}'s cells`
         : name === 'mob' ? (org === VIR ? `Infect ${m.goal} of the marked cells` : `Clear ${m.goal} of the marked cells`)
           : name === 'gather' ? `Collect ${m.goal} nucleotides` : [`Divide ${m.goal} times`, `Engulf ${m.goal} cells`, `Burst ${m.goal} hosts`][org];
       $('missionInfo').textContent = `${m.goal > 1 ? m.n + ' of ' + m.goal + ', ' : ''}${m.left} s left, reward ${m.reward}`;
@@ -438,7 +461,7 @@
         if (this.once('b1', 'Swim over the amber nutrients. Three of them, and you divide.', 5)) return;
         if (s.mode === 1 && this.once('b2', 'Wild bacteria nearby: conjugate to share your plasmid and recruit them', 5)) return;
       } else if (org === EUK) {
-        if (this.once('e1', `Engulf ${foes}, ringed in white. A red ring marks danger.`, 5)) return;
+        if (this.once('e1', `Engulf ${foes}, ringed in white. A thin ring means it takes three times as long, and red marks danger.`, 5)) return;
         if (s.mode === 1 && this.once('e2', 'Enough energy: press Divide for mitosis', 5)) return;
         if (s.mode === 2 && this.once('e3', 'Another eukaryote is close: press Mate for an offspring, and maybe one of its mutations', 5)) return;
       } else {
