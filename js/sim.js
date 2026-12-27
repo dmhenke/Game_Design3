@@ -11,7 +11,7 @@
     food: { max: 260, perSec: 11 },
     wild: { bact: 56, bactPerSec: 2.4, bactMax: 90, euk: 24, eukPerSec: 1.3 },
     nt: { max: 40, perSec: 0.9 },          // free nucleotides drifting in the dish
-    price: { first: 18, step: 5 },         // each mutation costs a little more than the last
+    price: { first: 20, step: 6 },         // each mutation costs a little more than the last
     rareAt: 2.5,                           // hoard this many times the price, and a stronger random mutation joins the choice
     rareLevel: 1.5,
     mission: { gap: 16, reward: { race: 40, mob: 35, craft: 25, gather: 15, rival: 50 }, secs: { race: 65, mob: 100, craft: 100, gather: 80, rival: 110 } },
@@ -19,11 +19,20 @@
     mature: [6, 12, 0.8],                   // seconds from birth until a unit can reproduce (or a virion can infect)
     copper: [1.8, 1, 13],                  // the same, next to the copper crystal
     dry: [1.6, 7, 12],                     // the same, on dried agar
-    raid: { of: [2.5, 7, 0.4], lead: 6, by: [3.8, 0.72, 0.43], loot: [0.12, 0.5, 0], steal: 0.25, bounty: 2 },   // points for destroying a rival's unit, by its kind and scaled by the attacker's; chance to steal a nucleotide; share of savings lost with a led unit; multiplier against the leader
+    raid: { of: [2.5, 7, 0.4], lead: 6, by: [3, 0.75, 0.5], loot: [0.12, 0.5, 0], steal: 0.25, bounty: 2 },   // points for destroying a rival's unit, by its kind and scaled by the attacker's; chance to steal a nucleotide; share of savings lost with a led unit; multiplier against the leader
     // Battles. pay: nucleotides per unit of the victim's radius and difficulty, scaled by the attacker's kind. difficulty: added per level above 1 and per mutation.
     // hold: seconds to engulf an equal. wound: health lost to struggling prey, and to a bitten eukaryote. toxinCost: energy or health per second of poisoning.
     // slow: how much longer everything takes against a target that is possible, but not preferred.
-    battle: { pay: 0.05, by: [1.6, 1, 0.5], level: 0.3, gene: 0.1, hold: 0.3, wound: [1.3, 3], toxinCost: 0.12, slow: 3, slowInfect: 1.6 },
+    battle: { pay: 0.05, by: [1.1, 1, 0.55], level: 0.3, gene: 0.1, hold: 0.3, wound: [1.3, 3], toxinCost: 0.12, slow: 3, slowInfect: 1.6 },
+    // Biofilms. settlers: units left behind, by kind. mend and wear: health per second gained, and lost per unit of rival presence inside.
+    film: { r: 105, hp: 60, max: 2, cd: 28, settlers: [4, 2, 5], keep: 1, nt: 0.16, points: [0.3, 0.27, 0.3], shelter: 0.6, mend: 2.5, wear: 1.3, loot: 6 },
+    // Signature abilities. colicin: a toxin burst; cyst: eukaryotes; nap: lysogeny, a virus resting inside its hosts.
+    colicin: { cd: 30, r: 140, harm: [2.8, 11], off: 0.35, push: 260 },
+    cyst: { cd: 32, secs: 4, r: 220, heal: 4 },
+    nap: { cd: 30, secs: 7, bonus: 0.5 },
+    evolve: { secs: 45, setback: [6, 12, 2] },     // a final form takes this long to emerge, and longer each time the led unit dies
+    memory: { at: [5, 14, 28], cut: 0.15, fade: 0.05 },   // adaptive immunity: attacks from one rival needed for each level, protection per level, and points forgotten per second
+    pact: { range: 340, ask: 10, secs: 60, soon: 8, nt: 0.12, share: 0.25, prize: 12, steal: 0.4, floor: 8, mark: 40, wait: 20, shame: 80 },   // symbiosis
     vision: { lead: 420, kin: 200 },       // how far a led unit and its relatives lift the fog of war
     crownFrom: 45,                         // seconds before the first bounty is set
     bloom: { first: 50, gap: 55, secs: 45, r: 165, points: 1.1, nt: 0.45 },  // contested nutrient bloom; points and nucleotides per second for its holder
@@ -33,7 +42,7 @@
     shrinkFrom: 0.7,     // fraction of the match after which the agar starts drying out
     shrinkTo: 0.42,      // final wet radius as a fraction of the dish
     respawn: 3,
-    points: { bact: 6.2, euk: 6.2, vir: 0.076, infect: 0.62, engulf: 0.5, killBact: 1, killEuk: 6 },
+    points: { bact: 3.9, euk: 6.6, vir: 0.18, infect: 1.1, engulf: 0.5, killBact: 1, killEuk: 6 },
     cap: [26, 8, 30],
     speed: [82, 56, 108],          // starting types keep this order: every virus, then every bacterium, then every eukaryote
     fissionCost: 3,
@@ -45,7 +54,7 @@
     mateRange: 150,
     virionLife: 26,
     latent: [3.9, 4.5],      // seconds to a full burst in a bacterium / eukaryote
-    burst: [7, 14],      // full burst size in a bacterium / eukaryote
+    burst: [7, 15.5],      // full burst size in a bacterium / eukaryote
     lysisDamage: 26,     // damage a burst does to a eukaryotic host
     immunity: 12,         // seconds a surviving eukaryote cannot be reinfected
     prey: 1.1,           // energy a eukaryote gains per engulfed bacterium
@@ -142,7 +151,26 @@
   const FEATURE = { ACID: 0, SUGAR: 1, COPPER: 2, SALT: 3, BASE: 4 };
   const MISSIONS = ['race', 'mob', 'craft', 'gather', 'rival'];
 
+  /* Evolution paths, two per organism. Any three different mutations of a path unlock its final form; a lineage gets only one.
+   * mods work like mutation costs. Other effects are applied by name in the rules. The order is part of the network format. */
+  const PATHS = [
+    [
+      { name: 'Superbug', genes: ['toxin', 'capsule', 'crispr', 'biofilm'], text: 'Toxin burst reaches 40% farther and hits 40% harder. Take 25% less damage', minus: 'Divide on 10% more food', mods: { hurt: 0.75, cost: 1.1 } },
+      { name: 'Swarmer', genes: ['flagella', 'metabolism', 'pilus', 'quorum'], text: 'Swim 20% faster, divide on 18% less food', minus: '15% less health', mods: { speed: 1.2, cost: 0.82, hp: 0.85 } },
+    ],
+    [
+      { name: 'Apex predator', genes: ['pseudopods', 'mitochondria', 'lysosomes', 'chemotaxis'], text: 'Engulf and bite 40% faster, 15% more energy from food', minus: 'Take 10% more damage', mods: { gain: 1.15, hurt: 1.1 } },
+      { name: 'Living fortress', genes: ['pellicle', 'cyclin', 'rnai', 'receptors', 'meiosis'], text: '40% more health, and cysts last 2 seconds longer', minus: 'Move 8% slower', mods: { hp: 1.4, speed: 0.92 } },
+    ],
+    [
+      { name: 'Pandemic strain', genes: ['fibers', 'hostjump', 'capsid', 'acid', 'base'], text: 'Virions last 35% longer, drift 10% faster, and attach from farther away', minus: '8% fewer virions', mods: { life: 1.35, speed: 1.1, burst: 0.92 } },
+      { name: 'Hyperlytic strain', genes: ['burst', 'replicase', 'anticrispr', 'prophage'], text: '30% more virions, hosts ripen 10% sooner', minus: 'Virions last 10% less', mods: { burst: 1.3, latent: 0.9, life: 0.9 } },
+    ],
+  ];
   const UP = UPGRADES.map(list => Object.fromEntries(list.map((u, i) => [u.id, i])));
+
+  /* How many different mutations of a path a lineage has. */
+  const pathSteps = (kind, k, up) => PATHS[kind][k].genes.filter(id => up[UP[kind][id]] > 0).length;
 
   const SLOTS = 11;
   /* Fills in a lineage's mutation levels and its combined stats. taken: how often each mutation's cost applies. */
@@ -158,6 +186,7 @@
     const m = { speed: 1, hp: 1, hurt: 1, cost: 1, gain: 1, latent: 1, burst: 1, life: 1, acid: 1, base: 1, immune: 1 };
     for (const k in p.def.mods) m[k] *= p.def.mods[k];
     UPGRADES[kind].forEach((u, i) => { for (const k in u.cost) m[k] *= Math.pow(u.cost[k], p.taken[i]); });
+    if (p.form) { const f = PATHS[kind][p.form - 1].mods; for (const k in f) m[k] *= f[k]; }
     p.mod = m;
     p.targets = targetsOf(kind, p.type, p.up);
   }
@@ -172,6 +201,7 @@
 
   const EV = { FISSION: 0, MITOSIS: 1, MATE: 2, INFECT: 3, LYSIS: 4, ENGULF: 5, DEATH: 6, CONJ: 7, RESIST: 8, SPAWN: 9, LEAD: 10, MISSION: 11, COIN: 12, DIGEST: 13, SPORE: 14, RAID: 15, ROBBED: 16, LEVEL: 17, BLOOM: 18, CROWN: 19,
     PAY: 20 };                             // 20 + n: a battle paid n nucleotides, 1 to 9
+  Object.assign(EV, { ADAPT: 30, BURST: 31, CYST: 32, NAP: 33, FILM: 34, BROKEN: 35, FORM: 36, PACT: 37, BETRAY: 38 });
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -198,6 +228,7 @@
       this.nextId = 1;
       this.wetR = CFG.dishR;
       this.crown = -1; this.bloom = null; this.bloomIn = CFG.bloom.first;
+      this.films = [];
       this.foodAcc = 0; this.ntAcc = 0; this.sugarAcc = 0; this.bactAcc = 0; this.eukAcc = 0;
       this.players = [];
       opts.players.forEach(p => this.addPlayer(p));
@@ -222,6 +253,9 @@
         score: 0, nt: 0, lead: null, mission: null, missionIn: 8, lastMission: -1,
         respawn: 0, actCd: 0, count: 0, hosts: 0, cx: 0, cy: 0,   // cx, cy: the unit this player leads
         stats: { births: 0, best: 0, engulfed: 0, infected: 0, matings: 0, missions: 0, raids: 0 },
+        form: 0, next: 0, evolve: 0, sigCd: 0, filmCd: 0,                  // final form (1 or 2), the form in the making and seconds until it is ready, cooldowns
+        memory: new Array(CFG.maxPlayers).fill(0),                // attacks by each rival, for adaptive immunity
+        ally: -1, pactT: 0, ask: -1, askT: 0, pactCd: 0, parasite: 0,
         brain: null,
       }, p.org, type);
     }
@@ -231,6 +265,9 @@
       for (const c of this.cells) { if (c.inf && c.inf.owner === idx) c.inf = null; if (c.mob === idx) c.mob = -1; }
       for (const q of this.players) if (q.mission && q.mission.rival === idx) q.mission = null;
       if (this.crown === idx) this.crown = -1;
+      this.films.filter(f => f.owner === idx).forEach(f => this.dropFilm(f));
+      this.unpact(this.players[idx]);
+      for (const q of this.players) { q.memory[idx] = 0; if (q.ask === idx) q.ask = -1; }
       this.players[idx] = this.freshPlayer(idx, p);
       this.spawnFounder(this.players[idx]);
       this.recount();
@@ -246,9 +283,8 @@
     line(c) { return c.owner >= 0 ? this.players[c.owner] : STRAINS[c.kind][c.strain]; }
     gene(c, name) { const i = UP[c.kind][name]; return i === undefined ? 0 : this.line(c).up[i]; }
     mod(c, stat) { return this.line(c).mod[stat]; }
-    /* Can cell a attack (poison, engulf, infect) the class that b belongs to? */
     /* How hard a unit is to beat: its level and its mutations. */
-    difficulty(c) { return 1 + CFG.battle.level * (c.lvl - 1) + CFG.battle.gene * this.line(c).up.reduce((a, v) => a + v, 0); }
+    difficulty(c) { return 1 + CFG.battle.level * (c.lvl - 1) + CFG.battle.gene * this.line(c).up.reduce((a, v) => a + v, 0) + (this.line(c).form ? 1 : 0); }
     /* Winning a battle pays nucleotides by the loser's size and difficulty. Fractions are carried over. */
     payFor(by, c, share) {
       if (by < 0 || by === c.owner) return;
@@ -257,14 +293,18 @@
       const n = Math.floor(p.due);
       if (!n) return;
       p.due -= n; p.nt += n; this.progress(by, 'gather', n);
+      if (p.ally >= 0) this.players[p.ally].due = (this.players[p.ally].due || 0) + n * CFG.pact.share;
       this.emit(EV.PAY + Math.min(9, n), c.x, c.y, by);
     }
     /* `eater` holds `prey`. True once it has held on long enough; letting go starts over. */
     held(eater, prey, dt) {
       if (prey.holder !== eater.id || this.t - prey.heldAt > 0.4) { prey.holder = eater.id; prey.grip = 0; }
       prey.heldAt = this.t; prey.grip += dt;
-      return prey.grip >= CFG.battle.hold * this.difficulty(prey) * (this.isTarget(eater, prey) ? 1 : CFG.battle.slow);
+      return prey.grip >= CFG.battle.hold * this.difficulty(prey) * (this.isTarget(eater, prey) ? 1 : CFG.battle.slow)
+        * this.haste(eater) * (this.filmAt(prey.x, prey.y, prey.owner) ? 2 : 1) * (1 + 2 * this.immunity(prey.owner, eater.owner));
     }
+    /* Can cell a attack (poison, engulf, infect) the class that b belongs to? */
+    haste(c) { return c.kind === EUK && this.line(c).form === 1 ? 0.6 : 1; }     // the Apex predator engulfs and bites faster
     isTarget(a, b) { return b.kind !== VIR && (this.line(a).targets & (1 << this.line(b).def.cls)) !== 0; }
     adult(c) { return c.age >= CFG.mature[c.kind]; }
 
@@ -358,7 +398,7 @@
     addCell(kind, owner, x, y, e) {
       const c = {
         id: this.id(), kind, owner, x, y, vx: 0, vy: 0, e: e || 0, r: 9, hp: 1,
-        cd: 0, lvl: 1, xp: 1, age: 0, dormant: 0, spored: false, inf: null, immune: 0, strain: 0, mob: -1, seek: null, seekIn: this.rand() * 0.6, life: 0, shield: 0, wa: this.rand() * 6.28, dead: false,
+        cd: 0, lvl: 1, xp: 1, age: 0, dormant: 0, cyst: 0, film: null, spored: false, inf: null, immune: 0, strain: 0, mob: -1, seek: null, seekIn: this.rand() * 0.6, life: 0, shield: 0, wa: this.rand() * 6.28, dead: false,
       };
       if (kind === VIR) c.life = CFG.virionLife * (1 + 0.35 * this.gene(c, 'capsid')) * this.mod(c, 'life');
       this.resize(c);
@@ -412,6 +452,12 @@
       if (!p.offer && p.nt >= this.price(p)) {
         const pool = open(), out = [];
         while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(this.rand() * pool.length), 1)[0]);
+        // One choice always continues the path that is furthest along.
+        if (!p.form && out.length === 3) {
+          const steps = PATHS[p.org].map((_, k) => pathSteps(p.org, k, p.up)), k = steps[1] > steps[0] ? 1 : 0;
+          const next = PATHS[p.org][k].genes.map(id => UP[p.org][id]).filter(i => !p.up[i] && this.canTake(p, i));
+          if (steps[k] && next.length && !out.some(i => next.includes(i))) out[2] = next[Math.floor(this.rand() * next.length)];
+        }
         if (out.length) p.offer = out;
       }
       if (p.offer && p.rare < 0 && p.nt >= CFG.rareAt * this.price(p)) {
@@ -419,7 +465,14 @@
         if (pool.length) p.rare = pool[Math.floor(this.rand() * pool.length)];
       }
     }
-    mutate(p, u, level) { p.up[u] += level; p.taken[u]++; restat(p, p.org); }
+    mutate(p, u, level) {
+      p.up[u] += level; p.taken[u]++;
+      if (!p.form) {
+        const steps = PATHS[p.org].map((_, k) => pathSteps(p.org, k, p.up)), best = steps[1] > steps[0] ? 1 : 0;
+        if (steps[best] >= 3 && !p.next) { p.next = best + 1; p.evolve = CFG.evolve.secs; }
+      }
+      restat(p, p.org);
+    }
     /* Take one of the offered mutations. */
     buy(idx, u) {
       const p = this.players[idx];
@@ -450,7 +503,7 @@
         const name = MISSIONS[type];
         m = { type, n: 0, goal: 1, left: CFG.mission.secs[name], reward: CFG.mission.reward[name], x: 0, y: 0, touched: false, rival: -1 };
         if (name === 'rival') {                                   // take down units of a rival this lineage can attack
-          const foes = this.players.filter(q => q !== p && q.org !== VIR && (p.targets & (1 << q.def.cls)));
+          const foes = this.players.filter(q => q !== p && q.idx !== p.ally && q.org !== VIR && (p.targets & (1 << q.def.cls)));
           if (!foes.length) { m = null; continue; }
           m.rival = foes[Math.floor(this.rand() * foes.length)].idx;
           m.goal = (this.players[m.rival].org === EUK ? 2 : 4) - (p.org === BACT ? 1 : 0);   // bacteria kill slowly
@@ -512,11 +565,159 @@
       p.mission = null; p.missionIn = CFG.mission.gap;
     }
 
+    /* ---------- biofilms: relatives stay behind and hold a patch ---------- */
+    filmAt(x, y, owner) { return owner >= 0 ? this.films.find(f => f.owner === owner && (f.x - x) ** 2 + (f.y - y) ** 2 < f.r * f.r) : undefined; }
+    /* What the biofilm button would do. mode: 0 nothing, 1 settle, 2 call the settlers back. */
+    filmState(p) {
+      const l = p.lead, frac = Math.max(0, 1 - p.filmCd / CFG.film.cd);
+      if (!l) return { mode: 0, frac };
+      if (this.filmAt(l.x, l.y, p.idx)) return { mode: 2, frac: 1 };
+      const free = p.count - this.cells.reduce((n, c) => n + (c.film && c.owner === p.idx && !c.dead ? 1 : 0), 0) - (l.owner === p.idx ? 1 : 0);
+      const F = CFG.film, clear = !this.films.some(f => Math.hypot(f.x - l.x, f.y - l.y) < f.r * 1.7) && !this.features.some(f => Math.hypot(f.x - l.x, f.y - l.y) < f.r + 40) && Math.hypot(l.x, l.y) < this.wetR - 60;
+      return { mode: p.filmCd <= 0 && free >= F.settlers[p.org] && clear && this.films.filter(f => f.owner === p.idx).length < F.max ? 1 : 0, frac };
+    }
+    settle(idx) {
+      const p = this.players[idx];
+      if (!p || this.over) return false;
+      const s = this.filmState(p), F = CFG.film;
+      if (!s.mode) return false;
+      if (s.mode === 2) { this.dropFilm(this.filmAt(p.lead.x, p.lead.y, idx)); return true; }
+      const f = { owner: idx, x: p.lead.x, y: p.lead.y, r: F.r, hp: F.hp * 0.5, max: F.hp, acc: 0 };
+      this.cells.filter(c => c.owner === idx && c !== p.lead && !c.film && !c.dead)
+        .sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y)).slice(0, F.settlers[p.org]).forEach(c => { c.film = f; });
+      this.films.push(f); p.filmCd = F.cd;
+      this.emit(EV.FILM, f.x, f.y, idx);
+      return true;
+    }
+    dropFilm(f) { this.films = this.films.filter(q => q !== f); for (const c of this.cells) if (c.film === f) c.film = null; }
+    filmStep(dt) {
+      const F = CFG.film;
+      for (const f of this.films) {
+        const p = this.players[f.owner], rivals = this.players.map(() => 0);
+        let settlers = 0;
+        for (const c of this.cells) {
+          if (c.dead) continue;
+          if (c.film === f) settlers++;
+          if (c.owner >= 0 && c.owner !== f.owner && !this.friends(c.owner, f.owner) && (c.x - f.x) ** 2 + (c.y - f.y) ** 2 < f.r * f.r) rivals[c.owner] += CFG.presence[c.kind];
+        }
+        const top = Math.max(...rivals);
+        f.hp = Math.min(F.hp, f.hp + (top > 0 ? -F.wear * top : F.mend * Math.min(1, settlers / F.settlers[p.org])) * dt);
+        const dry = Math.hypot(f.x, f.y) > this.wetR;
+        if (f.hp <= 0 || dry || settlers < F.keep) {
+          this.dropFilm(f);
+          this.emit(EV.BROKEN, f.x, f.y, f.owner);
+          if (f.hp <= 0 && top > 0) {                              // whoever wore it down takes the DNA stored in its matrix
+            const by = rivals.indexOf(top); this.players[by].nt += F.loot; this.award(by, F.loot); this.emit(EV.PAY + F.loot, f.x, f.y, by);
+          }
+          continue;
+        }
+        if (top > 0) continue;                                     // under attack: no income
+        this.award(f.owner, F.points[p.org] * dt);
+        f.acc += F.nt * dt;
+        if (f.acc >= 1) { f.acc--; p.nt++; }
+      }
+    }
+
+    /* ---------- signature abilities ---------- */
+    /* mode: 0 not ready, 1 ready. */
+    signatureState(p) {
+      const cd = [CFG.colicin.cd, CFG.cyst.cd, CFG.nap.cd][p.org], frac = Math.max(0, 1 - p.sigCd / cd);
+      const able = p.org === VIR ? this.cells.some(c => !c.dead && c.inf && c.inf.owner === p.idx && !(c.inf.nap > 0)) : !!p.lead && p.lead.owner === p.idx;
+      return { mode: p.sigCd <= 0 && able ? 1 : 0, frac };
+    }
+    signature(idx) {
+      const p = this.players[idx];
+      if (!p || this.over || !this.signatureState(p).mode) return false;
+      const l = p.lead;
+      p.sigCd = [CFG.colicin.cd, CFG.cyst.cd, CFG.nap.cd][p.org];
+      if (p.org === BACT) {                                        // the led cell sacrifices nothing here; real colicin release kills the producer
+        const B = CFG.colicin, bug = p.form === 1 ? 1.4 : 1, R = B.r * bug;
+        for (const c of this.cells.slice()) {
+          const d = Math.hypot(c.x - l.x, c.y - l.y);
+          if (c.dead || c.kind === VIR || c.owner === idx || this.friends(c.owner, idx) || d > R + c.r) continue;
+          c.vx += (c.x - l.x) / (d || 1) * B.push; c.vy += (c.y - l.y) / (d || 1) * B.push;
+          this.hurt(c, B.harm[c.kind] * (this.isTarget(l, c) ? 1 : B.off) * bug * (1 + 0.25 * this.gene(l, 'toxin')), idx);
+        }
+        this.emit(EV.BURST, l.x, l.y, idx);
+      } else if (p.org === EUK) {
+        const secs = CFG.cyst.secs + (p.form === 2 ? 2 : 0);
+        for (const c of this.cells) if (!c.dead && c.owner === idx && Math.hypot(c.x - l.x, c.y - l.y) < CFG.cyst.r) c.cyst = secs;
+        this.emit(EV.CYST, l.x, l.y, idx);
+      } else {
+        for (const c of this.cells) if (!c.dead && c.inf && c.inf.owner === idx && !(c.inf.nap > 0)) { c.inf.nap = CFG.nap.secs; this.emit(EV.NAP, c.x, c.y, idx); }
+      }
+      return true;
+    }
+
+    /* ---------- adaptive immunity ---------- */
+    /* Lineage `owner` lost something worth w to rival `by`, and remembers it. */
+    learn(owner, by, w) {
+      if (owner < 0 || by < 0 || owner === by) return;
+      const p = this.players[owner], was = this.memoryLevel(owner, by), M = CFG.memory.at;
+      p.memory[by] = Math.min(M[2] + 6, p.memory[by] + w);
+      if (this.memoryLevel(owner, by) > was) this.emit(EV.ADAPT, p.cx, p.cy, owner);
+    }
+    memoryLevel(owner, by) { return owner < 0 || by < 0 ? 0 : CFG.memory.at.filter(v => this.players[owner].memory[by] >= v).length; }
+    /* Share of a rival's attack that this lineage has learned to stop. */
+    immunity(owner, by) { return CFG.memory.cut * this.memoryLevel(owner, by); }
+
+    /* ---------- symbiosis: a pact between two players ---------- */
+    friends(a, b) { return a >= 0 && b >= 0 && this.players[a].ally === b; }
+    /* mode: 0 nothing, 1 can ask `who`, 2 waiting for `who`, 3 `who` asks, 4 allied, 5 allied and able to betray. */
+    pactState(p) {
+      const P = CFG.pact;
+      if (p.ally >= 0) return { mode: p.pactT >= P.soon ? 5 : 4, who: p.ally, left: P.secs - p.pactT };
+      if (!p.lead || p.pactCd > 0) return { mode: 0, who: -1, left: 0 };
+      const asks = this.players.find(q => q.ask === p.idx && q.ally < 0);
+      if (asks) return { mode: 3, who: asks.idx, left: asks.askT };
+      if (p.ask >= 0) return { mode: 2, who: p.ask, left: p.askT };
+      let who = -1, bd = P.range;
+      for (const q of this.players) {
+        if (q === p || !q.lead || q.ally >= 0 || q.ask >= 0 || q.pactCd > 0 || this.hiddenFrom(p, q.lead)) continue;
+        const d = Math.hypot(q.cx - p.cx, q.cy - p.cy);
+        if (d < bd) { bd = d; who = q.idx; }
+      }
+      return { mode: who >= 0 ? 1 : 0, who, left: 0 };
+    }
+    /* expect: the mode the player saw when tapping, so that a late tap never does something else. */
+    pact(idx, expect) {
+      const p = this.players[idx];
+      if (!p || this.over) return false;
+      const s = this.pactState(p), P = CFG.pact, q = this.players[s.who];
+      if (expect !== undefined && expect !== s.mode) return false;
+      if (s.mode === 1) { p.ask = q.idx; p.askT = P.ask; return true; }
+      if (s.mode === 3) {
+        for (const [a, b] of [[p, q], [q, p]]) { a.ally = b.idx; a.pactT = 0; a.ask = -1; a.parasite = 0; this.emit(EV.PACT, a.cx, a.cy, a.idx); }
+        return true;
+      }
+      if (s.mode !== 5) return false;
+      const loot = Math.min(q.nt, Math.max(P.floor, Math.round(q.nt * P.steal)));   // the partner turns parasite
+      this.unpact(p);
+      q.nt -= loot; p.nt += loot; p.parasite = P.mark; p.pactCd = P.shame;
+      this.learn(q.idx, idx, CFG.memory.at[1]);
+      this.emit(EV.BETRAY, p.cx, p.cy, idx); this.emit(EV.BETRAY, q.cx, q.cy, idx);
+      return true;
+    }
+    unpact(p) { if (p.ally >= 0) { const q = this.players[p.ally]; q.ally = p.ally = -1; q.pactCd = p.pactCd = CFG.pact.wait; } }
+    pactStep(p, dt) {
+      const P = CFG.pact;
+      if (p.pactCd > 0) p.pactCd -= dt;
+      if (p.parasite > 0) p.parasite -= dt;
+      if (p.ask >= 0 && ((p.askT -= dt) <= 0 || this.players[p.ask].ally >= 0)) { p.ask = -1; p.pactCd = 6; }
+      if (p.ally < 0) return;
+      p.pactT += dt; p.due = (p.due || 0) + P.nt * dt;             // partners feed each other
+      if (p.due >= 1) { p.due--; p.nt++; }
+      if (p.pactT < P.secs) return;
+      for (const a of [p, this.players[p.ally]]) { a.nt += P.prize; this.emit(EV.MISSION, a.cx, a.cy, a.idx); }   // kept to the end: both gain
+      this.unpact(p);
+    }
+
     /* ---------- competition between players ---------- */
     /* Lineage `by` destroyed a rival's unit: points, stolen nucleotides, and a bounty if that rival is in the lead. */
     raid(by, c) {
       if (by < 0 || c.owner < 0 || by === c.owner) return;
-      const p = this.players[by], q = this.players[c.owner], led = q.lead === c, k = c.owner === this.crown ? CFG.raid.bounty : 1;
+      this.learn(c.owner, by, [1, 3, 0.4][c.kind]);
+      const p = this.players[by], q = this.players[c.owner], led = q.lead === c, k = c.owner === this.crown || q.parasite > 0 ? CFG.raid.bounty : 1;
       this.award(by, (CFG.raid.of[c.kind] + (led ? CFG.raid.lead : 0)) * CFG.raid.by[p.org] * k);
       const loot = Math.min(q.nt, led ? Math.max(3, Math.round(q.nt * CFG.raid.steal)) : this.rand() < CFG.raid.loot[c.kind] ? 1 : 0);
       q.nt -= loot; p.nt += loot;
@@ -593,7 +794,9 @@
         return best;
       };
       p.lead = near(c => c.owner === p.idx) || near(c => c.inf && c.inf.owner === p.idx);
+      if (p.lead) p.lead.film = null;
       if (l && p.lead) { p.lead.shield = Math.max(p.lead.shield, 1.2); this.emit(EV.LEAD, p.lead.x, p.lead.y, p.idx); }
+      if (l && p.next && !p.form) p.evolve = Math.min(CFG.evolve.secs, p.evolve + CFG.evolve.setback[p.org]);
     }
 
     capOf(p) { return CFG.cap[p.org] + (p.org === BACT ? 6 * p.up[UP[BACT].quorum] : 0); }
@@ -731,10 +934,10 @@
     /* Only cells of a virus's host class can recognize it; they may digest it before its genome gets in. */
     resist(host, virusOwner) {
       const base = 0.1 + 0.28 * this.gene(host, host.kind === BACT ? 'crispr' : 'rnai') * this.mod(host, 'immune');
-      return Math.min(0.85, base + CFG.level.resist * (host.lvl - 1)) * Math.pow(0.65, this.lv(virusOwner, VIR, 'anticrispr'));
+      return Math.min(0.85, base + CFG.level.resist * (host.lvl - 1) + this.immunity(host.owner, virusOwner) + (this.filmAt(host.x, host.y, host.owner) ? 0.2 : 0)) * Math.pow(0.65, this.lv(virusOwner, VIR, 'anticrispr')) * (1 - this.immunity(virusOwner, host.owner));   // a virus drifts away from hosts that keep digesting it
     }
     canInfect(owner, host) {
-      if (host.inf || host.shield > 0 || host.immune > 0 || host.dormant > 0) return false;
+      if (host.inf || host.shield > 0 || host.immune > 0 || host.dormant > 0 || host.cyst > 0 || this.friends(owner, host.owner)) return false;
       return (this.players[owner].targets & (1 << this.line(host).def.cls)) !== 0;
     }
     /* Hidden: a virus is obscured from every cell outside its host classes, unless that lineage has Pattern receptors. */
@@ -755,6 +958,7 @@
       if (p.lead === v) p.lead = host;                          // now leading from inside the host
       this.credit(v.owner, host);
       p.stats.infected++;
+      this.learn(host.owner, v.owner, host.kind === EUK ? 2 : 0.7);
       this.award(v.owner, CFG.points.infect);
       this.emit(EV.INFECT, host.x, host.y, v.owner);
       if (host.owner < 0 && this.rand() < 0.3 * p.up[UP[VIR].prophage]) {
@@ -766,7 +970,7 @@
     lyse(host) {
       const o = host.inf.owner, p = this.players[o];
       const f = Math.min(1, host.inf.t / this.latentTime(host, o));
-      const size = CFG.burst[host.kind] * (1 + 0.2 * p.up[UP[VIR].burst]) * p.mod.burst * (1 + 0.1 * (host.lvl - 1));
+      const size = CFG.burst[host.kind] * (1 + 0.2 * p.up[UP[VIR].burst]) * p.mod.burst * (1 + 0.1 * (host.lvl - 1)) * (1 + (host.inf.bonus || 0));
       // Virions accumulate roughly linearly after the eclipse period, so waiting pays.
       const n = Math.max(1, Math.round(size * f));
       const led = p.lead === host;
@@ -784,7 +988,9 @@
 
     /* ---------- damage ---------- */
     hurt(c, dmg, by) {
-      if (c.dead || c.shield > 0) return;
+      if (c.dead || c.shield > 0 || c.cyst > 0 || (c.inf && c.inf.nap > 0)) return;
+      if (by >= 0) dmg *= 1 - this.immunity(c.owner, by);
+      if (this.filmAt(c.x, c.y, c.owner)) dmg *= CFG.film.shelter;
       if (c.kind === BACT) dmg *= Math.pow(0.78, this.gene(c, 'biofilm'));
       if (c.dormant > 0) return;
       c.hp -= dmg * this.mod(c, 'hurt');
@@ -840,11 +1046,12 @@
     wound(c, dmg) { c.hp = Math.max(Math.min(c.hp, 3), c.hp - dmg); }
     contact(a, b, d, dt) {
       if (a.kind > b.kind) { const t = a; a = b; b = t; }
-      const same = a.owner === b.owner;
+      const same = a.owner === b.owner || this.friends(a.owner, b.owner);
+      if (same && a.owner !== b.owner) { this.push(a, b, d, 0.2); return; }
       if (b.kind === VIR) {
         if (a.kind === VIR) { if (same) this.push(a, b, d, 0.2); return; }
         if (this.canInfect(b.owner, a)) { if (this.adult(b)) this.infect(b, a); return; }
-        if (a.owner === b.owner || a.inf || a.immune > 0) return;
+        if (a.owner === b.owner || a.inf || a.immune > 0 || a.cyst > 0) return;
         if (this.line(b).targets & (1 << this.line(a).def.cls)) return;
         // Not a host: they collide. The virus scratches the cell, which can hit back only if its receptors give the virus away.
         this.push(a, b, d, 0.5);
@@ -856,7 +1063,7 @@
         }
         return;
       }
-      if (same) { this.push(a, b, d, 0.4); return; }
+      if (same || a.cyst > 0 || b.cyst > 0) { this.push(a, b, d, 0.4); return; }
       if (a.kind === BACT && b.kind === BACT) {
         this.push(a, b, d, 0.3);
         this.poison(a, b, dt);
@@ -870,7 +1077,7 @@
         if (b.cd > 0 || a.shield > 0) return;
         if (!this.held(b, a, dt)) { a.vx *= 0.9; a.vy *= 0.9; return; }
         const fit = this.isTarget(b, a) ? 1 : CFG.battle.slow;
-        b.cd = (b.owner < 0 ? 3 : CFG.engulfCd) * Math.sqrt(fit) * Math.pow(0.75, this.gene(b, 'lysosomes')) / (1 + CFG.level.harm * (b.lvl - 1));
+        b.cd = (b.owner < 0 ? 3 : CFG.engulfCd) * this.haste(b) * Math.sqrt(fit) * Math.pow(0.75, this.gene(b, 'lysosomes')) / (1 + CFG.level.harm * (b.lvl - 1));
         if (this.rand() < 0.28 * this.gene(a, 'capsule')) { this.emit(EV.RESIST, a.x, a.y, a.owner); return; }
         a.dead = true;
         this.raid(b.owner, a);
@@ -887,7 +1094,7 @@
       this.push(a, b, d, 0.3);
       const big = a.r > b.r ? a : b, small = big === a ? b : a;
       if ((big.owner < 0 && !(this.line(big).def.hunts && big.lvl >= 3)) || big.r < small.r * 1.15 || big.cd > 0 || (big.owner < 0 && !this.isTarget(big, small))) return;
-      big.cd = 1.1 * (this.isTarget(big, small) ? 1 : CFG.battle.slow) * Math.pow(0.75, this.gene(big, 'lysosomes'));
+      big.cd = 1.1 * this.haste(big) * (this.isTarget(big, small) ? 1 : CFG.battle.slow) * Math.pow(0.75, this.gene(big, 'lysosomes'));
       this.hurt(small, big.owner < 0 ? 8 * (1 + CFG.level.harm * (big.lvl - 1)) : 11, big.owner);
       this.feedEuk(big, small.dead ? 4 : 0.8);
       if (big.owner >= 0) this.wound(big, CFG.battle.wound[1] * this.difficulty(small));
@@ -920,6 +1127,11 @@
 
       for (const p of this.players) {
         if (p.actCd > 0) p.actCd -= dt;
+        if (p.sigCd > 0) p.sigCd -= dt;
+        if (p.filmCd > 0) p.filmCd -= dt;
+        for (let i = 0; i < p.memory.length; i++) if (p.memory[i] > 0) p.memory[i] = Math.max(0, p.memory[i] - CFG.memory.fade * dt);
+        this.pactStep(p, dt);
+        if (p.next && !p.form && (p.evolve -= dt) <= 0) { p.form = p.next; restat(p, p.org); for (const c of this.cells) if (c.owner === p.idx) { c.hp = this.maxHp(c); this.resize(c); } this.emit(EV.FORM, p.cx, p.cy, p.idx); }
         if (!p.count && !p.hosts) {
           p.respawn += dt;
           if (p.respawn >= CFG.respawn) { p.respawn = 0; this.spawnFounder(p); p.count = 1; }
@@ -931,6 +1143,7 @@
       this.crownStep();
       if ((this.lookIn = (this.lookIn || 0) - dt) <= 0) { this.lookIn = 0.3; this.look(); }
       this.bloomStep(dt);
+      this.filmStep(dt);
 
       const live = this.cells;
       for (let i = 0, n = live.length; i < n; i++) if (!live[i].dead) this.moveCell(live[i], dt);
@@ -974,6 +1187,7 @@
       const master = c.owner >= 0 ? c.owner : c.inf ? c.inf.owner : -1;
       const p = master >= 0 ? this.players[master] : null, led = p && p.lead === c;
       if (c.dormant > 0) { c.dormant -= dt; speed = 0; }
+      if (c.cyst > 0) { c.cyst -= dt; speed *= 0.2; c.hp = Math.min(this.maxHp(c), c.hp + CFG.cyst.heal * dt); }
       let hunting = false;
       if (c.owner < 0 && c.kind === EUK && c.lvl >= 2 && !c.inf && this.line(c).def.hunts) {   // experienced hunters chase player cells
         if ((c.seekIn -= dt) <= 0) { c.seekIn = 0.8 + this.rand() * 0.4; c.seek = c.cd > 0 ? null : this.forage(c, 90 + 35 * c.lvl); }
@@ -986,11 +1200,11 @@
       if (led) { dx = p.ix; dy = p.iy; wander = 0.1; }
       else if (c.owner >= 0) {                                   // relatives: follow loosely, and forage on the way
         wander = 0.35;
-        const loose = 40 + (c.kind === EUK ? 40 : 17) * Math.sqrt(p.count);
-        const gx = p.cx + Math.cos(c.wa) * loose * 0.6 - c.x, gy = p.cy + Math.sin(c.wa) * loose * 0.6 - c.y, g = Math.hypot(gx, gy) || 1;
+        const loose = c.film ? c.film.r * 0.7 : 40 + (c.kind === EUK ? 40 : 17) * Math.sqrt(p.count), home = c.film || { x: p.cx, y: p.cy };   // settlers stay at their biofilm
+        const gx = home.x + Math.cos(c.wa) * loose * 0.6 - c.x, gy = home.y + Math.sin(c.wa) * loose * 0.6 - c.y, g = Math.hypot(gx, gy) || 1;
         const pull = Math.max(0, Math.min(1.15, (g - loose * 0.5) / 160));
         dx = gx / g * pull; dy = gy / g * pull;
-        if ((c.seekIn -= dt) <= 0) { c.seekIn = 0.5 + this.rand() * 0.3; c.seek = g < loose + 160 ? this.forage(c) : null; }
+        if ((c.seekIn -= dt) <= 0) { c.seekIn = 0.5 + this.rand() * 0.3; c.seek = c.film && c.kind === VIR ? null : g < loose + (c.film ? 40 : 160) ? this.forage(c) : null; }
         if (c.seek && !c.seek.dead && !c.seek.gone) {
           const sx = c.seek.x - c.x, sy = c.seek.y - c.y, q = Math.hypot(sx, sy) || 1;
           dx += sx / q * 0.7; dy += sy / q * 0.7;
@@ -1026,7 +1240,7 @@
         const g = grid.get(k);
         if (g) g.push(i); else grid.set(k, [i]);
       }
-      const reach = this.players.map(p => p.org === VIR ? 6 + 7 * p.up[UP[VIR].fibers] : 0);
+      const reach = this.players.map(p => p.org === VIR ? 6 + 7 * p.up[UP[VIR].fibers] + (p.form === 1 ? 7 : 0) : 0);
       for (const [k, list] of grid) {
         for (const nk of [k, k + 1, k + 999, k + 1000, k + 1001]) {   // each neighboring pair once
           const other = grid.get(nk);
@@ -1088,9 +1302,9 @@
         if (c.kind === VIR) c.life -= CFG.dry[VIR] * dt; else this.hurt(c, CFG.dry[c.kind] * dt, -1);
         if (c.dead) return;
       }
-      if (c.kind === VIR) { c.life -= dt; if (c.life <= 0) c.dead = true; return; }
+      if (c.kind === VIR) { if (!(c.film && this.filmAt(c.x, c.y, c.owner))) c.life -= dt; if (c.life <= 0) c.dead = true; return; }
       if (c.inf) {
-        c.inf.t += dt;
+        if (c.inf.nap > 0) { c.inf.nap -= dt; c.inf.bonus = Math.min(CFG.nap.bonus, (c.inf.bonus || 0) + CFG.nap.bonus / CFG.nap.secs * dt); } else c.inf.t += dt;   // lysogeny: resting makes the burst larger
         if (c.inf.t >= this.latentTime(c, c.inf.owner)) { this.lyse(c); if (c.dead) return; }
       }
       if (c.owner >= 0 && this.line(c).def.light) this.feedEuk(c, this.line(c).def.light * dt);   // photosynthesis
@@ -1104,12 +1318,12 @@
       }
     }
     standings() {
-      return this.players.map(p => ({ idx: p.idx, name: p.name, org: p.org, type: p.type, bot: p.bot, score: Math.round(p.score), genes: p.picks, stats: p.stats }))
+      return this.players.map(p => ({ idx: p.idx, name: p.name, org: p.org, type: p.type, bot: p.bot, score: Math.round(p.score), genes: p.picks, form: p.form, stats: p.stats }))
         .sort((a, b) => b.score - a.score);
     }
   }
 
-  const api = { Game, CFG, UPGRADES, STRAINS, TYPES, CLASSES, SLOTS, targetsOf, FEATURE, MISSIONS, UP, EV, BACT, EUK, VIR, WILD, rng };
+  const api = { Game, CFG, UPGRADES, PATHS, pathSteps, STRAINS, TYPES, CLASSES, SLOTS, targetsOf, FEATURE, MISSIONS, UP, EV, BACT, EUK, VIR, WILD, rng };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PetriSim = api;
 })(typeof self !== 'undefined' ? self : this);

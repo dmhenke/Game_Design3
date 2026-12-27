@@ -6,9 +6,9 @@
   const $ = id => document.getElementById(id);
   const TICK = 1 / 30, SEATS = 6;
   const ORG = [
-    { kind: 'Prokaryote', text: 'Absorb nutrients and divide by fission. ' },
-    { kind: 'Eukaryote', text: 'Engulf prey, then divide by mitosis, or mate. ' },
-    { kind: 'Virus', text: 'Infect a host before you decay, then burst it. ' },
+    { kind: 'Prokaryote', sig: 'Toxin', text: 'Absorb nutrients and divide by fission. ' },
+    { kind: 'Eukaryote', sig: 'Cyst', text: 'Engulf prey, then divide by mitosis, or mate. ' },
+    { kind: 'Virus', sig: 'Rest', text: 'Infect a host before you decay, then burst it. ' },
   ];
   const BOT_NAMES = ['Agar', 'Biofilm Bob', 'Lysa', 'Plasmo', 'Cilia', 'Vacuole', 'Mito', 'Phage Fay'];
   const store = {
@@ -52,6 +52,11 @@
       return true;
     },
   };
+
+  /* A press of one of the round buttons. m: the pact mode shown on the button. */
+  function press(g, idx, k, m) {
+    if (k === 'sig') g.signature(idx); else if (k === 'film') g.settle(idx); else if (k === 'pact') g.pact(idx, +m); else g.action(idx);
+  }
 
   /* ================= sessions ================= */
   /* Runs the match. Solo play is the same thing with no guests. */
@@ -98,7 +103,7 @@
         m.inSeq = o.n; p.bot = false;
         g.setInput(m.slot, +o.x || 0, +o.y || 0);
         m.view = { w: Math.max(200, Math.min(1500, +o.w || 700)), h: Math.max(200, Math.min(1500, +o.h || 700)) };
-      } else if (o.t === 'act' && p) g.action(m.slot);
+      } else if (o.t === 'act' && p) press(g, m.slot, o.k, o.m);
       else if (o.t === 'buy' && p) g.buy(m.slot, o.u);
     }
     /* Joining mid-match: take over a computer player's seat with a fresh cell. */
@@ -108,9 +113,9 @@
       if (!free) return;
       this.game.replacePlayer(free.idx, { name: m.name, org: m.org, type: m.type });
       m.slot = free.idx; m.inSeq = -1;
-      feed.names[m.slot] = m.name;
-      this.members.forEach(x => x.link && x.slot >= 0 && x.link.send({ t: 'names', names: feed.names }));
-      m.link.send({ t: 'start', names: feed.names });
+      feed.names[m.slot] = m.name; hud.orgs[m.slot] = m.org;
+      this.members.forEach(x => x.link && x.slot >= 0 && x.link.send({ t: 'names', names: feed.names, orgs: hud.orgs }));
+      m.link.send({ t: 'start', names: feed.names, orgs: hud.orgs });
     }
     lobby() {
       const list = this.members.map(m => ({ name: m.name, org: m.org, type: m.type }));
@@ -128,8 +133,8 @@
       }
       this.game = new S.Game({ seed: (Math.random() * 2 ** 32) >>> 0, duration: this.minutes * 60, players });
       this.state = 'play'; this.acc = 0; this.ticks = 0; this.last = performance.now(); this.paused = false;
-      feed.names = players.map(p => p.name);
-      this.members.forEach(m => m.link && m.link.send({ t: 'start', names: feed.names }));
+      feed.names = players.map(p => p.name); hud.orgs = players.map(p => p.org);
+      this.members.forEach(m => m.link && m.link.send({ t: 'start', names: feed.names, orgs: hud.orgs }));
       startPlaying(0.045);
       clearInterval(this.timer);
       this.timer = setInterval(() => this.tick(), 1000 / 30);
@@ -166,7 +171,7 @@
       this.members.forEach(m => { m.slot = -1; });
       this.lobby();                                                    // tells guests the match is no longer running
     }
-    act() { if (this.game) this.game.action(0); }
+    act(k, m) { if (this.game) press(this.game, 0, k, m); }
     buy(u) { if (this.game) this.game.buy(0, u); }
     again() { if (this.online) { this.lobby(); show('lobby'); } else this.start(); }
     close() { clearInterval(this.timer); if (this.net) this.net.close(); }
@@ -190,11 +195,11 @@
         this.info = { code: this.code, list: o.list, you: o.you, host: false, minutes: o.minutes, playing: o.playing };
         if (!this.playing && !this.ended) showLobby(this.info);
       } else if (o.t === 'start') {
-        feed.names = o.names; this.playing = true; this.ended = false; this.n = 0;
+        feed.names = o.names; hud.orgs = o.orgs; this.playing = true; this.ended = false; this.n = 0;
         startPlaying(0.13);
         clearInterval(this.timer);
         this.timer = setInterval(() => this.tick(), 1000 / 15);
-      } else if (o.t === 'names') feed.names = o.names;
+      } else if (o.t === 'names') { feed.names = o.names; hud.orgs = o.orgs; }
       else if (o.t === 'end') { clearInterval(this.timer); this.playing = false; this.ended = true; showEnd(o.st, o.you, false); }
     }
     tick() {
@@ -205,7 +210,7 @@
       else if (quiet > 2500) hud.tip('Waiting for the host\'s phone…', 1);
     }
     setOrg() { if (this.link) this.link.send({ t: 'org', org, type }); }
-    act() { this.link.send({ t: 'act' }); }
+    act(k, m) { this.link.send({ t: 'act', k, m }); }
     buy(u) { this.link.send({ t: 'buy', u }); }
     again() { this.ended = false; if (this.info) showLobby(this.info); }
     close() { clearInterval(this.timer); this.net.close(); }
@@ -221,9 +226,9 @@
   function note(id, text) { $(id).textContent = text || ''; }
   function leave() {
     if (session) { const s = session; session = null; s.close(); }
-    unlockScreen(); show('home');
+    unlockScreen(); fullScreen(false); show('home');
   }
-  function startPlaying(delay) { note('homeNote', ''); feed.reset(delay); show('hud'); lockScreen(); Sound.play('start'); }
+  function startPlaying(delay) { note('homeNote', ''); feed.reset(delay); show('hud'); fullScreen(true); lockScreen(); Sound.play('start'); }
 
   function portrait(kind, t, w, h) {
     const c = document.createElement('canvas'), g = c.getContext('2d');
@@ -260,6 +265,8 @@
     };
     orgBox.sync();
   }
+  /* How well this player's lineage has adapted to a rival, 1 to 3. */
+  function shield(n) { const e = span('', 'im'); for (let i = 0; i < n; i++) e.append(document.createElement('i')); e.title = `${n * 15}% protection`; return e; }
   function crownIcon() {
     const c = document.createElement('canvas');
     c.width = c.height = 32; c.className = 'crown'; Render.tiara(c.getContext('2d'), 16, 17, 12);
@@ -289,6 +296,7 @@
     $('endText').textContent = me.org === BACT ? `${s.births} divisions, and a colony of ${Math.max(1, s.best)} at its peak.`
       : me.org === EUK ? `${s.engulfed} cells engulfed, ${s.births} offspring, ${s.matings} by mating.`
         : `${s.infected} hosts infected, ${s.births.toLocaleString('en-US')} virions released.`;
+    if (me.form) $('endText').textContent += ` You evolved into ${S.PATHS[me.org][me.form - 1].name}.`;
     if (s.raids) $('endText').textContent += ` ${s.raids} rival ${s.raids === 1 ? 'cell' : 'cells'} destroyed.`;
     $('endList').replaceChildren(...st.map(p => {
       const li = document.createElement('li');
@@ -321,8 +329,8 @@
 
   /* ================= in-match display ================= */
   const hud = {
-    tipUntil: 0, wasDead: false, seen: {}, up: null, bought: {}, shopKey: '', offerKey: '', last: null, openAt: 0,
-    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.offerKey = ''; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = this.mapAt = 0; this.hadBloom = false; this.crowned = -1; },
+    orgs: [], tipUntil: 0, wasDead: false, seen: {}, up: null, bought: {}, shopKey: '', offerKey: '', last: null, openAt: 0,
+    reset() { this.seen = {}; this.up = null; this.bought = {}; this.last = null; this.offerKey = ''; this.shop(false); $('mission').hidden = true; this.wasDead = false; this.tipUntil = 0; $('tip').textContent = ''; this.boardAt = this.mapAt = 0; this.hadBloom = false; this.crowned = -1; this.before = null; this.askedBy = -1; },
     tip(text, secs) { $('tip').textContent = text; this.tipUntil = performance.now() + (secs || 5) * 1000; },
     once(key, text, secs) { if (!this.seen[key]) { this.seen[key] = 1; this.tip(text, secs); return true; } return false; },
     /* A message that may return, but not within `gap` seconds. */
@@ -331,9 +339,11 @@
       const mine = e.o === s.me, near = Math.abs(e.x - s.cx) < 420 && Math.abs(e.y - s.cy) < 420;
       view.effect(e, mine);
       if (!mine && !near) return;
-      if (mine && e.k > EV.PAY) this.once('pay', 'Beating a cell pays nucleotides: more for large, high-level and mutated ones. The fight costs you health or energy.', 5);
-      const name = e.k > EV.PAY ? 'coin' : ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin', 'digest', '', 'conj', 'dead'][e.k];
+      if (mine && e.k > EV.PAY && e.k < EV.ADAPT) this.once('pay', 'Beating a cell pays nucleotides: more for large, high-level and mutated ones. The fight costs you health or energy.', 5);
+      const name = e.k >= EV.ADAPT ? ['conj', 'lysis', 'mitosis', 'conj', 'conj', 'digest', 'mission', 'mate', 'dead'][e.k - EV.ADAPT] : e.k > EV.PAY ? 'coin' : ['fission', 'mitosis', 'mate', 'infect', 'lysis', 'engulf', '', 'conj', '', '', '', 'mission', 'coin', 'digest', '', 'conj', 'dead'][e.k];
       if (mine && e.k === EV.LEAD) this.once('lead', 'Your unit died. You now lead its closest relative.', 4);
+      if (mine && e.k === EV.BROKEN) this.rare('broken', 20, 'One of your biofilms has broken up.', 2.5);
+      if (mine && (e.k === EV.ROBBED || e.k === EV.LEAD)) buzz(35);
       if (mine && e.k === EV.RAID) this.rare('raid', 8, 'Raid! You destroyed a rival\'s lead unit and took nucleotides.', 3);
       if (mine && e.k === EV.ROBBED) this.rare('robbed', 15, 'A rival destroyed your lead unit and took some of your nucleotides.', 3.5);
       if (mine && e.k === EV.MISSION) this.tip('Mission complete', 2.5);
@@ -349,12 +359,27 @@
       $('clock').className = left <= 30 ? 'late' : '';
       $('evo').textContent = org === VIR ? `${me.count} ${me.count === 1 ? 'virion' : 'virions'}, ${me.hosts} ${me.hosts === 1 ? 'host' : 'hosts'}` : `${me.count} ${me.count === 1 ? 'cell' : 'cells'}`;
       this.last = s;
+      this.pad(s, org);
       this.action(s, org); this.money(s, org); this.mission(s, org); this.genes(s, org); this.tips(s, org, me, drying);
       if (performance.now() - (this.boardAt || 0) > 400) { this.boardAt = performance.now(); this.board(s); }
-      if (performance.now() - (this.mapAt || 0) > 100) { this.mapAt = performance.now(); map.draw(s, performance.now() / 1000); }
+      if (performance.now() - (this.mapAt || 0) > 180) { this.mapAt = performance.now(); map.draw(s, performance.now() / 1000); }
     },
-    /* Announces blooms and a new leader. */
+    /* Announces blooms, a new leader, evolving rivals, and the end of a pact. */
     rivalry(s) {
+      const old = this.before, name = i => feed.names[i] || 'A rival';
+      if (old) s.players.forEach((p, i) => {
+        const o = old[i], path = p.form && S.PATHS[p.type === o.type ? this.kindOf(s, i) : 0][p.form - 1];
+        if (path && !o.form) this.tip(i === s.me ? `You are evolving into ${path.name}. Protect the unit you lead: losing it costs time.` : `${name(i)} is evolving into ${path.name}, ready in ${p.evolve} s. Destroy the unit they lead to slow it.`, 5);
+        else if (p.formed && !o.formed) { this.tip(i === s.me ? `Final form: ${path.name}. ${path.text}.` : `${name(i)} has reached a final form: ${path.name}.`, i === s.me ? 5 : 3); if (i === s.me) { Sound.play('mission'); buzz([30, 40, 60]); } }
+        if (i !== s.me && p.mine > o.mine) this.tip(`Your lineage has adapted to ${name(i)}: their attacks do ${p.mine * 15}% less.`, 3.5);
+        if (i !== s.me && p.theirs > o.theirs && p.theirs > 1) this.rare('theirs', 30, `${name(i)} has adapted to you. Try another opponent.`, 3.5);
+      });
+      const ally = s.players[s.me].ally, was = old ? old[s.me].ally : -1;
+      if (ally >= 0 && was < 0) this.tip(`Symbiosis with ${name(ally)}: you feed each other and cannot fight. Keep it for ${S.CFG.pact.secs} s, and each of you gains ${S.CFG.pact.prize} nucleotides.`, 5);
+      if (was >= 0 && ally < 0) this.tip(s.players[was].parasite ? `${name(was)} turned parasite and stole from you. Raids on them pay double for 40 s.` : s.players[s.me].parasite ? 'You turned parasite. Everyone gets double for raiding you.' : 'The symbiosis is complete.', 4.5);
+      if (s.pact.mode === 3 && this.askedBy !== s.pact.who) { this.tip(`${name(s.pact.who)} offers a symbiosis. Tap the green button to accept.`, 5); Sound.play('conj'); }
+      this.askedBy = s.pact.mode === 3 ? s.pact.who : -1;
+      this.before = s.players;
       if (s.bloom && !this.hadBloom) { this.tip('A nutrient bloom has opened, green on your map. The lineage with the most units inside earns points and nucleotides.', 5); Sound.play('conj'); }
       this.hadBloom = !!s.bloom;
       const c = s.crown ? s.crown.idx : -1;
@@ -363,12 +388,13 @@
     },
     board(s) {
       const order = s.players.map((p, i) => ({ i, score: p.score })).sort((a, b) => b.score - a.score);
-      const top = order.slice(0, 4);
-      if (!top.some(p => p.i === s.me)) top[3] = order.find(p => p.i === s.me);
+      const top = order.slice(0, innerHeight < 480 ? 3 : 4), end = top.length - 1;
+      if (!top.some(p => p.i === s.me)) top[end] = order.find(p => p.i === s.me);
       $('board').replaceChildren(...top.map(p => {
         const li = document.createElement('li');
-        if (p.i === s.me) li.className = 'me';
-        li.append(dot(p.i), span(feed.names[p.i] || '', 'n'), ...(s.crown && s.crown.idx === p.i ? [crownIcon()] : []), span(p.score, 's'));
+        const q = s.players[p.i];
+        li.className = p.i === s.me ? 'me' : q.ally === s.me ? 'ally' : q.parasite ? 'para' : '';
+        li.append(dot(p.i), span(feed.names[p.i] || '', 'n'), ...(q.form ? [span(q.formed ? '★' : '☆', 'star')] : []), ...(q.mine && p.i !== s.me ? [shield(q.mine)] : []), ...(s.crown && s.crown.idx === p.i ? [crownIcon()] : []), span(p.score, 's'));
         return li;
       }));
     },
@@ -377,6 +403,19 @@
       if ($('actText').textContent !== label) $('actText').textContent = label;
       $('act').className = s.mode === 2 ? 'ready mate' : s.mode ? 'ready' : '';
       $('actRing').style.strokeDasharray = `${Math.round(s.frac * 100)} 100`;
+    },
+    /* The smaller round buttons: signature ability, biofilm, and pact. */
+    pad(s, org) {
+      const set = (id, text, cls, frac) => {
+        const b = $(id), key = text + cls + Math.round(frac * 40);
+        if (b.dataset.key === key) return;
+        b.dataset.key = key; b.className = 'pad ' + cls; b.style.setProperty('--f', frac * 100 + '%'); b.lastElementChild.textContent = text;
+      };
+      set('sig', ORG[org].sig, s.sig.mode ? 'ready' : '', s.sig.frac);
+      set('film', s.film.mode === 2 ? 'Recall' : 'Settle', s.film.mode ? 'ready' : '', s.film.frac);
+      const p = s.pact, who = feed.names[p.who] || '';
+      $('pact').hidden = !p.mode;
+      if (p.mode) set('pact', ['', 'Ally with ', 'Asked ', 'Accept ', 'Allied: ', 'Betray '][p.mode] + who, ['', 'ask', '', 'ready', 'ally', 'betray'][p.mode], p.mode === 2 ? p.left / S.CFG.pact.ask : p.mode > 3 ? p.left / S.CFG.pact.secs : 1);
     },
     money(s, org) {
       const open = s.offer.length > 0;
@@ -401,11 +440,11 @@
       if (open) this.fillShop(this.last, myOrg(this.last));
     },
     fillShop(s, org) {
-      const have = s.players[s.me].up, key = [org, have, s.nt, s.offer, s.rare].join(':');
+      const me = s.players[s.me], have = me.up, key = [org, have, s.nt, s.offer, s.rare].join(':');
       if (key === this.shopKey) return;
       this.shopKey = key;
       $('shopNt').textContent = `${s.nt} saved, costs ${s.price}`;
-      const box = $('cards'), draw = [org, s.offer, s.rare, have].join(':');
+      const box = $('cards'), draw = [org, s.offer, s.rare, have, me.form].join(':');
       if (box.dataset.draw !== draw) {                            // rebuild only for a new draw, so taps are never lost
         box.dataset.draw = draw;
         box.replaceChildren(...s.offer.concat(s.rare >= 0 ? [s.rare] : []).map(u => {
@@ -415,15 +454,18 @@
           if (rare) b.className = 'rare';
           const tag = document.createElement('em');
           tag.textContent = rare ? (UPGRADES[org][u].id === 'hostjump' ? 'Rare: 2 classes' : 'Rare: 1.5× benefit') : have[u] ? 'Next level' : 'New';
-          b.append(h, tag, span('+ ' + def.text, 'pro'), span('− ' + def.minus, 'con'), bar);
-          b.onclick = () => { if (performance.now() - this.openAt > 350) choose(u); };     // ignore a thumb already on its way down
+          const path = me.form ? -1 : S.PATHS[org].findIndex(q => q.genes.includes(def.id));
+          b.append(h, tag, span('+ ' + def.text, 'pro'), span('− ' + def.minus, 'con'), ...(have[u] ? [bar] : []));
+          if (path >= 0 && !have[u]) { const q = S.PATHS[org][path], e = span(`${q.name}, step ${Math.min(3, S.pathSteps(org, path, have) + 1)} of 3`, 'path'); b.append(e); }
+          tap(b, () => { if (performance.now() - this.openAt > 350) choose(u); });     // ignore a thumb already on its way down
           return b;
         }));
       }
       $('shopNote').textContent = !s.offer.length ? `Collect ${s.price} nucleotides to draw three mutations.`
         : s.rare >= 0 ? '' : `Or close this and save: at ${Math.ceil(S.CFG.rareAt * s.price)} nucleotides, a stronger random mutation joins the choice.`;
       const owned = UPGRADES[org].map((d, u) => (have[u] ? `${d.name} ${have[u]}` : '')).filter(Boolean);
-      $('shopHave').textContent = owned.length ? 'You have: ' + owned.join(', ') : '';
+      const form = me.form && S.PATHS[org][me.form - 1];
+      $('shopHave').textContent = (form ? `${form.name}${me.formed ? '' : ' (evolving)'}: ${form.text}. ${form.minus}. ` : '') + (owned.length ? 'You have: ' + owned.join(', ') : '');
     },
     mission(s, org) {
       const m = s.mission;
@@ -434,9 +476,11 @@
         : name === 'rival' ? `Take down ${m.goal} of ${feed.names[m.rival] || 'a rival'}'s cells`
         : name === 'mob' ? (org === VIR ? `Infect ${m.goal} of the marked cells` : `Clear ${m.goal} of the marked cells`)
           : name === 'gather' ? `Collect ${m.goal} nucleotides` : [`Divide ${m.goal} times`, `Engulf ${m.goal} cells`, `Burst ${m.goal} hosts`][org];
-      $('missionInfo').textContent = `${m.goal > 1 ? m.n + ' of ' + m.goal + ', ' : ''}${m.left} s left, reward ${m.reward}`;
+      $('missionInfo').textContent = `${m.goal > 1 ? m.n + ' of ' + m.goal + ', ' : ''}${m.left} s, +${m.reward}`;
       $('missionBar').style.width = Math.round(100 * Math.min(1, m.n / m.goal)) + '%';
     },
+    /* The organism of player i, from any of its cells in view, or else from the session's list. */
+    kindOf(s, i) { return this.orgs[i] !== undefined ? this.orgs[i] : 0; },
     /* Announces mutations gained by mating or conjugation. */
     genes(s, org) {
       const up = s.players[s.me].up;
@@ -454,7 +498,10 @@
       const near = s.features.find(f => Math.hypot(f.x - s.cx, f.y - s.cy) < f.r + 190);
       if (near && this.once('f' + near.type, ['Acid degrades you unless you have evolved resistance.', 'Sugar crystal: it keeps shedding nutrients.', 'Copper crystal: deadly to bacteria and viruses that touch it.', 'Salt crystal: the brine around it slows you down.', 'Base degrades you unless you have evolved resistance.'][near.type], 4)) return;
       if (drying && this.once('dry', 'The agar is drying out. Stay inside the red line.', 5)) return;
-      if (this.once('move', matchMedia('(pointer:coarse)').matches ? 'You lead the marked cell. Drag anywhere to swim, and your relatives follow.' : 'You lead the marked cell. Use the arrow keys or drag; press Space for the round button.', 5)) return;
+      if (this.once('move', matchMedia('(pointer:coarse)').matches ? 'You lead the marked cell. Drag with your left thumb to swim, and your relatives follow.' : 'You lead the marked cell. Use the arrow keys or drag; press Space, Q, F, R and E for the buttons.', 5)) return;
+      if (s.sig.mode && s.t > 25 && this.once('sig', ['Toxin: a burst that wounds and pushes away every cell around you.', 'Cyst: your nearby cells close up for 4 s. Nothing can harm them, but they barely move.', 'Rest: your virus sleeps inside its hosts for 7 s, unseen and safe, and then bursts with up to 50% more virions.'][org], 5.5)) return;
+      if (s.film.mode === 1 && this.once('film', 'Settle: leave some relatives here as a biofilm. It earns nucleotides and shelters your units until rivals wear it down.', 5.5)) return;
+      if (s.pact.mode === 1 && this.once('ally', `${feed.names[s.pact.who]} is close. You can offer a symbiosis.`, 4)) return;
       const mask = S.targetsOf(org, me.type, me.up), foes = CLASSES.filter((_, c) => mask & (1 << c)).join(', ').replace(/, ([^,]*)$/, ' and $1');
       if (org === BACT) {
         if (this.once('b0', `Your toxins hurt ${foes}, ringed in white. A red ring marks danger.`, 6)) return;
@@ -485,7 +532,25 @@
     if (session.members && !session.online) session.refresh();
     hud.shop(false);
   }
-  function act() { if (session && session.act) session.act(); if (navigator.vibrate) navigator.vibrate(12); }
+  const buzz = ms => { if (navigator.vibrate) navigator.vibrate(ms); };
+  function act(k, m) { if (session && session.act) session.act(k, m); buzz(12); }
+  let betrayArmed = 0;
+  function pactPress() {
+    const s = hud.last;
+    if (!s || !s.pact.mode || s.pact.mode === 2 || s.pact.mode === 4) return;
+    if (s.pact.mode === 5 && performance.now() - betrayArmed > 2500) {     // two taps to betray
+      betrayArmed = performance.now(); hud.tip(`Tap again to turn parasite and steal from ${feed.names[s.pact.who]}. For 40 s, raids on you will pay double.`, 2.5); return;
+    }
+    betrayArmed = 0; act('pact', s.pact.mode);
+  }
+  /* Phones send no click for a second finger while the first one steers, so buttons listen to the pointer itself. */
+  function tap(el, fn, now) {
+    let id = null, x = 0, y = 0;
+    el.addEventListener('pointerdown', e => { if (now) { e.preventDefault(); fn(); } else { id = e.pointerId; x = e.clientX; y = e.clientY; } });
+    el.addEventListener('pointerup', e => { if (e.pointerId === id && Math.hypot(e.clientX - x, e.clientY - y) < 14) fn(); id = null; });
+    el.addEventListener('pointercancel', () => { id = null; });
+    el.addEventListener('click', e => { if (e.detail === 0) fn(); });       // keyboard and screen readers
+  }
 
   /* ================= controls ================= */
   const keys = new Set();
@@ -514,7 +579,8 @@
   canvas.addEventListener('pointermove', moveStick);
   canvas.addEventListener('pointerup', endStick);
   canvas.addEventListener('pointercancel', endStick);
-  $('act').addEventListener('pointerdown', e => { e.preventDefault(); act(); });
+  tap($('act'), () => act(), true); tap($('sig'), () => act('sig'), true); tap($('film'), () => act('film'), true); tap($('pact'), pactPress);
+  document.addEventListener('gesturestart', e => e.preventDefault());     // no pinch zoom in the middle of a match
   document.addEventListener('contextmenu', e => { if (document.body.dataset.screen === 'hud') e.preventDefault(); });
 
   const DIRS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
@@ -528,6 +594,10 @@
     if (document.body.dataset.screen !== 'hud' || e.metaKey || e.ctrlKey) return;
     if (DIRS[e.code]) { keys.add(e.code); steerKeys(); e.preventDefault(); }
     else if (e.code === 'Space') { if (!e.repeat) act(); e.preventDefault(); }
+    else if (e.repeat) return;
+    else if (e.code === 'KeyQ') act('sig');
+    else if (e.code === 'KeyF') act('film');
+    else if (e.code === 'KeyR') pactPress();
     else if (e.code === 'KeyE') hud.shop($('shop').hidden);
     else if (/^Digit[1-4]$/.test(e.code) && !$('shop').hidden) { const b = $('cards').children[+e.code[5] - 1]; if (b) b.click(); }
   });
@@ -550,13 +620,13 @@
   $('leaveLobby').onclick = leave;
   $('endHome').onclick = leave;
   $('again').onclick = () => { document.body.dataset.screen = ''; if (session) session.again(); else leave(); };
-  $('shopOpen').onclick = () => hud.shop($('shop').hidden);
-  $('shopClose').onclick = () => hud.shop(false);
+  tap($('shopOpen'), () => hud.shop($('shop').hidden));
+  tap($('shopClose'), () => hud.shop(false));
   // Two taps to leave, so a stray thumb does not end the match.
   let leaveArmed = 0;
-  $('menu').onclick = () => {
+  tap($('menu'), () => {
     if (performance.now() - leaveArmed < 3000) { leaveArmed = 0; leave(); } else { leaveArmed = performance.now(); hud.tip('Tap ✕ again to leave the match', 3); }
-  };
+  });
   $('share').onclick = async () => {
     const url = location.href.split('#')[0] + '#' + session.code;
     try {
@@ -566,10 +636,17 @@
   };
   const ICON = on => `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
   $('mute').innerHTML = ICON(!Sound.muted);
-  $('mute').onclick = () => { $('mute').innerHTML = ICON(!Sound.toggle()); };
+  tap($('mute'), () => { $('mute').innerHTML = ICON(!Sound.toggle()); });
   addEventListener('pointerdown', Sound.unlock, true);
   addEventListener('keydown', Sound.unlock, true);
 
+  /* Android phones can hide the browser's bars. iPhones cannot, unless the page is on the home screen. */
+  function fullScreen(on) {
+    try {
+      if (on && matchMedia('(pointer:coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    } catch (e) { /* not offered here */ }
+  }
   let wake = null;
   function lockScreen() { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); }
   function unlockScreen() { if (wake) wake.release().catch(() => {}); wake = null; }
@@ -589,12 +666,24 @@
   if (invited.length === 4 && Net.available()) { $('code').value = invited; note('homeNote', 'You are invited to match ' + invited + '. Choose your organism, then press Join.'); }
   show('home');
 
-  let last = performance.now();
+  /* Keeps drawing smooth: after a second of slow frames, draw at lower sharpness. If that does not help, go back and stop trying
+   * (some phones cap the frame rate to save power). */
+  const pace = { n: 0, sum: 0, before: 0, done: false };
+  function watchPace(dt) {
+    if (pace.done || document.hidden || dt >= 0.1) return;
+    pace.sum += dt; if (++pace.n < 50) return;
+    const avg = pace.sum / pace.n;
+    pace.n = pace.sum = 0;
+    if (pace.before && avg > pace.before * 0.9) { view.quality = Math.min(1, view.quality / 0.75); view.resize(); pace.done = true; return; }
+    pace.before = 0;
+    if (avg > 0.024 && view.quality > 0.5) { pace.before = avg; view.quality *= 0.75; view.resize(); }
+  }
+  let last = performance.now(), odd = false;
   (function frame(now) {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    if (attract) drawAttract(dt, performance.now() / 1000);
-    else if (document.body.dataset.screen === 'hud' || document.body.dataset.screen === 'end') feed.draw(dt, performance.now() / 1000);
+    if (attract) { if ((odd = !odd)) { drawAttract(last / 1000 - (attract.at || last / 1000), performance.now() / 1000); if (attract) attract.at = last / 1000; } }     // half the frame rate behind the menus, to save power
+    else if (document.body.dataset.screen === 'hud' || document.body.dataset.screen === 'end') { feed.draw(dt, performance.now() / 1000); watchPace(dt); }
     requestAnimationFrame(frame);
   })(last);
 })();

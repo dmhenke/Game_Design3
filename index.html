@@ -58,18 +58,23 @@
   <ol id="board"></ol>
   <div id="left">
     <div id="evo"></div>
-    <button id="shopOpen"><b id="nt">0</b> nucleotides<span id="shopHint">Mutate</span></button>
+    <button id="shopOpen"><b id="nt">0</b> <em>nucleotides</em><span id="shopHint">Mutate</span></button>
   </div>
   <canvas id="map" role="img" aria-label="Map of the dish, with unexplored parts dark"></canvas>
+  <div id="mid">
   <div id="mission" hidden><b id="missionText"></b><span id="missionInfo"></span><i><b id="missionBar"></b></i></div>
+  <p id="tip" role="status"></p>
+  </div>
   <div id="shop" hidden>
-    <header><b>Choose a mutation</b><span id="shopNt"></span><button id="shopClose" aria-label="Close">✕</button></header>
+    <header><b>Mutations</b><span id="shopNt"></span><button id="shopClose" aria-label="Close">✕</button></header>
     <div id="cards"></div>
     <p id="shopNote"></p>
     <p id="shopHave"></p>
   </div>
-  <p id="tip" role="status"></p>
   <button id="act"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="actRing" cx="50" cy="50" r="45" pathLength="100"/></svg><span id="actText">Divide</span></button>
+  <button id="sig" class="pad"><span>Toxin</span></button>
+  <button id="film" class="pad"><span>Settle</span></button>
+  <button id="pact" class="pad" hidden><span></span></button>
   <div id="stick" hidden><i></i></div>
 </section>
 

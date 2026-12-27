@@ -59,13 +59,26 @@
     const coin = nearest(g.nts, x, y);
     if (coin && coin.d < 160) go(coin.o, 0.8);
     if (Math.hypot(x, y) > g.wetR - 120) { const d = Math.hypot(x, y); tx -= x / d * 2; ty -= y / d * 2; }
+    // Settle where it is calm, use the signature ability when it matters, and make or break pacts.
+    const enemy = nearest(g.cells, x, y, c => c.owner !== p.idx && !g.friends(c.owner, p.idx) && !c.inf && c.kind !== VIR && c.shield <= 0 && (p.targets & (1 << g.line(c).def.cls)));
+    const danger = nearest(g.cells, x, y, c => c.owner !== p.idx && !g.friends(c.owner, p.idx) && (c.kind === VIR ? g.canInfect(c.owner, p.lead || c) : c.kind === EUK && (g.line(c).targets & (1 << p.def.cls)) && (c.owner >= 0 || g.line(c).def.hunts)));
+    if (g.t > 40 && p.count >= S.CFG.film.settlers[p.org] + 3 && g.duration - g.t > 40 && g.filmState(p).mode === 1 && g.rand() < 0.15) g.settle(p.idx);
+    if (p.sigCd <= 0) {
+      if (p.org === BACT ? enemy && enemy.d < 110 : p.org === EUK ? danger && danger.d < 80 && p.lead && p.lead.hp < g.maxHp(p.lead) * 0.8 : p.hosts >= 3 && g.rand() < 0.1) g.signature(p.idx);
+    }
+    const s = g.pactState(p);
+    if (s.mode === 1 && g.rand() < 0.02) g.pact(p.idx);
+    else if (s.mode === 3 && g.rand() < 0.12) g.pact(p.idx);
+    else if (s.mode === 5 && p.idx % 3 === 1 && g.players[s.who].nt > 30 && g.rand() < 0.03) g.pact(p.idx);
     const m = Math.hypot(tx, ty) || 1;
     g.setInput(p.idx, tx / m, ty / m);
 
     // Take the offered mutation it likes best; one in four bots saves up for the stronger one.
     if (p.offer && (p.rare >= 0 || p.idx % 4 !== 3)) {
       const order = TASTE[p.org].map(id => UP[p.org][id]);
-      g.buy(p.idx, p.rare >= 0 ? p.rare : p.offer.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]);
+      // A mutation that brings a final form closer is worth more, the more so near the end of the path.
+      const rank = u => order.indexOf(u) - (p.form || p.up[u] ? 0 : Math.max(...S.PATHS[p.org].map((q, k) => (q.genes.includes(S.UPGRADES[p.org][u].id) ? 3 * S.pathSteps(p.org, k, p.up) : 0))));
+      g.buy(p.idx, p.rare >= 0 ? p.rare : p.offer.slice().sort((a, b) => rank(a) - rank(b))[0]);
     }
   }
 

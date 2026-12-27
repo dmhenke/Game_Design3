@@ -205,6 +205,7 @@
         if (c.owner >= 0) disk(c.x, c.y, c.kind === EUK ? 46 : 30, color(c.owner));
         else if (c.lvl >= 3) disk(c.x, c.y, c.kind === EUK ? 36 : 22, INK);
       }
+      for (const q of s.films) { g.strokeStyle = color(q.owner); g.lineWidth = 34; g.beginPath(); g.arc(q.x, q.y, q.r, 0, TAU); if (q.owner === s.me || (led && Math.hypot(q.x - s.cx, q.y - s.cy) < V.lead)) g.stroke(); }
       for (const c of own) disk(c.x, c.y, c.kind === EUK ? 46 : 30, color(s.me));
       const m = s.mission;
       if (m && (m.x || m.y)) { g.strokeStyle = '#fff'; g.lineWidth = 60; g.beginPath(); g.arc(m.x, m.y, 85, 0, TAU); g.stroke(); g.strokeStyle = '#1d9a55'; g.lineWidth = 34; g.stroke(); }
@@ -219,16 +220,18 @@
       this.span = 950; this.x = 0; this.y = 0; this.first = true;
       this.angles = new Map(); this.fx = []; this.shake = 0;
       this.calm = root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.resize();
+      this.quality = 1; this.resize();
     }
+    /* quality: 1 is full sharpness; a slow phone gets less, in steps. */
     resize() {
-      const w = this.c.clientWidth || innerWidth, h = this.c.clientHeight || innerHeight, d = Math.min(2, root.devicePixelRatio || 1);
+      const w = this.c.clientWidth || innerWidth, h = this.c.clientHeight || innerHeight, d = Math.min(2, root.devicePixelRatio || 1) * this.quality;
       this.w = w; this.h = h; this.d = d;
+      this.oy = h > w ? h * (h < 620 ? 0.09 : 0.055) : 0;                                      // in portrait, the display on top is taller than the buttons below
       this.c.width = Math.round(w * d); this.c.height = Math.round(h * d);
     }
     reset() { this.first = true; this.org = undefined; this.angles.clear(); this.fx.length = 0; }
     scale() { return Math.sqrt(this.w * this.h) / this.span; }
-    half() { const k = this.scale(); return { w: this.w / 2 / k, h: this.h / 2 / k }; }
+    half() { const k = this.scale(); return { w: this.w / 2 / k, h: (this.h / 2 + this.oy) / k }; }
 
     effect(e, mine) {
       const col = color(e.o), add = (n, o) => { for (let i = 0; i < n && this.fx.length < 320; i++) this.fx.push(Object.assign({ x: e.x, y: e.y, a: Math.random() * TAU, s: 40 + Math.random() * 130, t: 0, life: 0.5 + Math.random() * 0.3, r: 3, col }, o)); };
@@ -251,7 +254,16 @@
       else if (e.k === EV.LEVEL) ring(44, 0.7, '#1c2b33');
       else if (e.k === EV.BLOOM) ring(CFG.bloom.r, 1.2, '#1d9a55');
       else if (e.k === EV.CROWN) ring(100, 1, '#ffc21a');
-      else if (e.k > EV.PAY && mine) this.fx.push({ text: '+' + (e.k - EV.PAY), x: e.x, y: e.y - 14, t: 0, life: 1 });
+      else if (e.k === EV.BURST) { for (const q of [1, 0.75, 0.5]) ring(CFG.colicin.r * q, 0.6, q < 1 ? '#ffffff' : col); add(18, { r: 5, s: 220 }); if (mine && !this.calm) this.shake = 4; }
+      else if (e.k === EV.CYST) ring(CFG.cyst.r, 0.6, '#ffffff');
+      else if (e.k === EV.NAP) ring(44, 0.7, '#ffffff');
+      else if (e.k === EV.FILM) ring(CFG.film.r, 0.8);
+      else if (e.k === EV.BROKEN) { ring(CFG.film.r, 0.6, '#1c2b33'); add(12, { r: 5 }); }
+      else if (e.k === EV.FORM) { ring(190, 1.2, '#ffc21a'); ring(120, 0.9); add(24, { col: '#ffc21a', r: 6, s: 190 }); }
+      else if (e.k === EV.PACT) { ring(90, 0.9, '#1d9a55'); ring(60, 0.7, '#ffffff'); }
+      else if (e.k === EV.BETRAY) { ring(120, 0.9, '#e0304a'); add(14, { col: '#e0304a', r: 5 }); }
+      else if (e.k === EV.ADAPT && mine) ring(80, 0.8, '#1f6fd1');
+      else if (e.k > EV.PAY && e.k < EV.ADAPT && mine) this.fx.push({ text: '+' + (e.k - EV.PAY), x: e.x, y: e.y - 14, t: 0, life: 1 });
       else if (e.k === EV.COIN && mine) ring(16, 0.3, '#ffffff');
     }
 
@@ -267,15 +279,16 @@
       const mine = b.players[me], want = 840 + Math.min(240, 8 * (mine.count + mine.hosts));
       this.span += (want - this.span) * (1 - Math.exp(-1.5 * dt));
       this.shake *= Math.exp(-9 * dt);
-      const s = this.scale(), hw = this.w / 2 / s, hh = this.h / 2 / s;
+      const s = this.scale(), hw = this.w / 2 / s, hh = (this.h / 2 + this.oy) / s;
 
       g.setTransform(this.d, 0, 0, this.d, 0, 0);
       g.fillStyle = '#14333b'; g.fillRect(0, 0, this.w, this.h);
       const sh = this.shake > 0.3 ? this.shake : 0;
-      g.translate(this.w / 2 + (Math.random() - 0.5) * sh, this.h / 2 + (Math.random() - 0.5) * sh);
+      g.translate(this.w / 2 + (Math.random() - 0.5) * sh, this.h / 2 + this.oy + (Math.random() - 0.5) * sh);
       g.scale(s, s); g.translate(-this.x, -this.y);
       this.dish(g, a.wetR + (b.wetR - a.wetR) * k, hw, hh);
 
+      this.films(g, b.films, names, now);
       if (b.bloom) this.bloom(g, b.bloom, names, now);
       this.features(g, b.features, now, hw, hh);
       if (b.mission) this.goal(g, b.mission, now);
@@ -327,6 +340,7 @@
 
     /* What a cell means to this player: 1 preferred target, 0.5 possible but slow, -1 and -0.5 the same the other way around, 0 neither. */
     relation(c, snap, me) {
+      if (c.owner >= 0 && snap.players[me].ally === c.owner) return 0;
       if (c.owner === me || c.kind === VIR && this.org === VIR) return 0;
       const mine = snap.players[me], line = c.owner >= 0 ? snap.players[c.owner] : STRAINS[c.kind][c.strain];
       if (c.kind !== VIR && (S.targetsOf(this.org, mine.type, mine.up) & (1 << TYPES[c.kind][line.type].cls)) && !(this.org === VIR && c.infected)) return this.org !== VIR || TYPES[VIR][mine.type].targets.includes(TYPES[c.kind][line.type].cls) ? 1 : 0.5;
@@ -391,6 +405,20 @@
       g.font = `700 ${size}px "Shantell Sans", sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
       g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.strokeText(text, x, y);
       g.fillStyle = col; g.fillText(text, x, y);
+    }
+    /* Biofilms: a slimy patch in the owner's color, with an arc that shows how much of it is left. */
+    films(g, list, names, now) {
+      for (const f of list) {
+        const col = color(f.owner);
+        g.globalAlpha = 0.3; g.fillStyle = col; g.beginPath();
+        for (let i = 0; i <= 36; i++) { const a = i / 36 * TAU, q = f.r * (1 + 0.05 * Math.sin(a * 7 + f.x) + 0.02 * Math.sin(a * 4 + now)); g.lineTo(f.x + Math.cos(a) * q, f.y + Math.sin(a) * q); }
+        g.fill();
+        g.globalAlpha = 0.4; g.fillStyle = '#fff'; g.beginPath();
+        for (let i = 0; i < 8; i++) { const a = i * 2.4 + f.x, q = f.r * (0.3 + 0.08 * i); g.moveTo(f.x + Math.cos(a) * q + 7, f.y + Math.sin(a) * q); g.arc(f.x + Math.cos(a) * q, f.y + Math.sin(a) * q, 7, 0, TAU); }
+        g.fill(); g.globalAlpha = 1;
+        g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); g.arc(f.x, f.y, f.r, -Math.PI / 2, -Math.PI / 2 + TAU * f.hp); g.stroke();
+        g.strokeStyle = D(col); g.lineWidth = 5; g.stroke();
+      }
     }
     /* The contested nutrient bloom, ringed in the color of the lineage that holds it. */
     bloom(g, m, names, now) {
@@ -477,6 +505,14 @@
         for (let k = 0; k < n; k++) { const a = c.id + k * 2.4, q = c.r * 0.6 * Math.sqrt(k / n); g.beginPath(); g.arc(x + Math.cos(a) * q, y + Math.sin(a) * q, 3.6, 0, TAU); g.fill(); g.stroke(); }
         g.strokeStyle = vc; g.lineWidth = 4; g.beginPath(); g.arc(x, y, c.r + 9, -Math.PI / 2, -Math.PI / 2 + TAU * c.ex); g.stroke();
       }
+      if (c.owner >= 0 && line.formed && !c.hidden) {                                    // a final form wears a golden halo
+        g.strokeStyle = '#ffc21a'; g.lineWidth = c.kind === EUK ? 4 : 2.5; g.beginPath(); g.arc(x, y, c.r + (c.kind === EUK ? 8 : 5), 0, TAU); g.stroke();
+      }
+      if (c.cyst) {                                                         // the thick wall of a cyst
+        g.strokeStyle = D(col); g.lineWidth = 9; g.beginPath(); g.arc(x, y, c.r + 5, 0, TAU); g.stroke();
+        g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke();
+      }
+      if (c.resting) this.tag(g, 'zz', x + c.r + 4, y - c.r - 2, INK, 15);
       if (c.shield) { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 3; g.setLineDash([7, 6]); g.beginPath(); g.arc(x, y, c.r + 15, now, now + TAU); g.stroke(); g.setLineDash([]); }
       if (c.kind === EUK && c.hp < 0.97) {
         g.fillStyle = 'rgba(28,43,51,.35)'; g.fillRect(x - 20, y + c.r + 9, 40, 6);
@@ -498,14 +534,15 @@
       const sum = {};
       for (const { c, x, y } of list) if (c.owner >= 0 && c.owner !== me && !c.hidden) {
         const q = sum[c.owner] || (sum[c.owner] = { x: 0, top: 1e9, n: 0 });
-        q.x += x; q.n++; q.top = Math.min(q.top, y - c.r);
+        q.x += x; q.n++; snap.players[c.owner].kind = c.kind; q.top = Math.min(q.top, y - c.r);
       }
       g.font = '700 17px "Shantell Sans", sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round';
       for (const o in sum) {
-        const q = sum[o], n = names[o] || '';
+        const q = sum[o], line = snap.players[o], n = (names[o] || '') + (line.ally === me ? ' (partner)' : line.parasite ? ' (parasite)' : '');
         g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(n, q.x / q.n, q.top - 14);
         g.fillStyle = D(color(+o)); g.fillText(n, q.x / q.n, q.top - 14);
-        if (snap.crown && snap.crown.idx === +o) tiara(g, q.x / q.n, q.top - 38, 13);
+        if (snap.crown && snap.crown.idx === +o) tiara(g, q.x / q.n, q.top - (line.form ? 54 : 38), 13);
+        if (line.form) this.tag(g, line.formed ? S.PATHS[line.kind][line.form - 1].name : `Evolving, ${line.evolve} s`, q.x / q.n, q.top - 32, '#8a5a00', 13);
       }
     }
   }

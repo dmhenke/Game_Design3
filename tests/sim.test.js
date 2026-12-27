@@ -357,3 +357,71 @@ test('a host opened up by Host jump ripens more slowly than a preferred one', ()
   const gn = g.spawnWild(BACT, 0, 0, 0), gp = g.spawnWild(BACT, 0, 0, 1);
   assert.ok(g.canInfect(0, gn) && g.canInfect(0, gp)); assert.ok(g.latentTime(gp, 0) > 1.5 * g.latentTime(gn, 0));
 });
+/* A lineage with n extra units around its led one. */
+function grown(g, i, n) { const l = g.players[i].lead; for (let k = 0; k < n; k++) { const c = g.addCell(l.kind, i, l.x + 20 * Math.cos(k), l.y + 20 * Math.sin(k), 2); c.age = 99; } g.recount(); return l; }
+
+test('a biofilm needs relatives, earns, shelters, and breaks under rival presence', () => {
+  const g = bare([BACT, EUK]), p = g.players[0];
+  assert.equal(g.settle(0), false);
+  const l = grown(g, 0, 6); l.x = 300; l.y = 0; mine(g, 0).forEach((c, k) => { c.x = 300 + k; c.y = 0; });
+  assert.equal(g.settle(0), true); assert.equal(mine(g, 0).filter(c => c.film).length, S.CFG.film.settlers[BACT]); assert.ok(!l.film);
+  const f = g.films[0], a = mine(g, 0).find(c => c.film), hp = a.hp;
+  g.hurt(a, 1, -1); const inside = hp - a.hp; a.hp = hp; a.x += 400; g.hurt(a, 1, -1); assert.ok(inside < 0.7 * (hp - a.hp)); a.x -= 400;
+  const score = p.score; g.filmStep(1); assert.ok(p.score > score);
+  const foe = grown(g, 1, 5), nt = g.players[1].nt; mine(g, 1).forEach(c => { c.x = f.x; c.y = f.y; });
+  for (let i = 0; i < 20 && g.films.length; i++) g.filmStep(1);
+  assert.equal(g.films.length, 0); assert.equal(g.players[1].nt, nt + S.CFG.film.loot); assert.ok(foe && !mine(g, 0).some(c => c.film));
+});
+test('settlers stay behind when the led unit leaves', () => {
+  const g = bare([BACT]); const l = grown(g, 0, 6); g.settle(0); const f = g.films[0];
+  g.setInput(0, l.x > 0 ? -1 : 1, 0); run(g, 6);
+  assert.ok(Math.hypot(l.x - f.x, l.y - f.y) > 250);
+  mine(g, 0).filter(c => c.film).forEach(c => assert.ok(Math.hypot(c.x - f.x, c.y - f.y) < f.r + 80));
+});
+test('signature abilities: toxin burst, cyst, and rest, each with a cooldown', () => {
+  const g = bare([BACT]), l = mine(g, 0)[0], near = g.spawnWild(BACT, l.x + 40, l.y, 0), far = g.spawnWild(BACT, l.x + 400, l.y, 0), h = [near.hp, far.hp];
+  assert.equal(g.signature(0), true); assert.ok(near.hp < h[0]); assert.equal(far.hp, h[1]); assert.equal(g.signature(0), false);
+  const e = bare([EUK, VIR], [2, 2]), c = mine(e, 0)[0], v = mine(e, 1)[0], hp = c.hp;
+  e.signature(0); e.hurt(c, 20, -1); assert.equal(c.hp, hp); assert.equal(e.canInfect(1, c), false);
+  run(e, S.CFG.cyst.secs + 0.2); assert.ok(v && e.canInfect(1, c));
+  const burst = rest => { const q = bare([VIR]), w = q.spawnWild(BACT, 0, 0, 0); w.inf = { owner: 0, t: 0 }; q.recount(); if (rest) { assert.equal(q.signature(0), true); run(q, S.CFG.nap.secs); } w.inf.t = 99; const n = q.players[0].stats.births; q.lyse(w); return q.players[0].stats.births - n; };
+  assert.ok(burst(true) >= 1.3 * burst(false));
+});
+test('rivals cannot see a virus that rests in its host', () => {
+  const g = bare([VIR, BACT]), w = g.spawnWild(BACT, g.players[1].cx + 20, g.players[1].cy, 0), view = { w: 500, h: 500 };
+  w.inf = { owner: 0, t: 1 }; g.recount();
+  const seen = i => P.decode(P.encode(g, i, 1, view, [])).cells.find(c => c.id === w.id);
+  assert.equal(seen(1).infected, true); g.signature(0); assert.equal(seen(1).infected, false); assert.equal(seen(1).by, -1); assert.equal(seen(0).resting, true);
+});
+test('adaptive immunity grows with attacks by one rival, and only against that rival', () => {
+  const g = bare([BACT, BACT, BACT]), c = mine(g, 0)[0], loss = by => { c.hp = 5; g.hurt(c, 1, by); return 5 - c.hp; };
+  const before = loss(1); for (let i = 0; i < 40; i++) g.learn(0, 1, 1);
+  assert.equal(g.memoryLevel(0, 1), 3); assert.ok(loss(1) < 0.6 * before); assert.equal(loss(2), before);
+});
+test('three mutations of one path lead to one final form, after a delay', () => {
+  for (const kind of [BACT, EUK, VIR]) S.PATHS[kind].forEach((path, k) => {
+    assert.ok(path.genes.every(id => UP[kind][id] !== undefined)); assert.ok(path.text && path.minus);
+    const g = bare([kind], [k]), p = g.players[0];
+    p.up.fill(0); path.genes.slice(0, 2).forEach(id => g.mutate(p, UP[kind][id], 1)); assert.equal(p.next, 0);
+    g.mutate(p, UP[kind][path.genes[2]], 1); assert.equal(p.next, k + 1); assert.equal(p.form, 0);
+    const mod = Object.assign({}, p.mod); p.evolve = 0.01; g.step(DT); assert.equal(p.form, k + 1); assert.notDeepEqual(p.mod, mod);
+  });
+});
+test('symbiosis: partners cannot fight, both gain at the end, and a parasite steals', () => {
+  const pair = () => { const g = bare([EUK, BACT]), [a, b] = [mine(g, 0)[0], mine(g, 1)[0]]; b.x = a.x + 100; b.y = a.y; g.recount(); assert.equal(g.pact(0), true); assert.equal(g.pactState(g.players[1]).mode, 3); assert.equal(g.pact(1), true); return [g, a, b]; };
+  let [g, a, b] = pair();
+  for (let i = 0; i < 60; i++) g.contact(a, b, 1, 0.1); assert.equal(b.dead, false);
+  g.step(DT); assert.equal(g.pact(0), false);                    // too soon to betray
+  g.players.forEach(p => { p.pactT = S.CFG.pact.secs - 0.01; }); g.step(DT); assert.ok(g.players.every(p => p.nt >= S.CFG.pact.prize && p.ally < 0));
+  [g, a, b] = pair(); g.players[1].nt = 50; g.players.forEach(p => { p.pactT = 20; });
+  assert.equal(g.pact(0, 3), false); assert.equal(g.pact(0, 5), true);
+  assert.equal(g.players[0].nt, 20); assert.equal(g.players[1].nt, 30); assert.ok(g.players[0].parasite > 0); assert.equal(g.memoryLevel(1, 0), 2); assert.equal(g.friends(0, 1), false);
+});
+test('snapshots carry biofilms, cooldowns, pacts, forms and immunity', () => {
+  const g = bare([BACT, EUK]), p = g.players[0]; const l = grown(g, 0, 6); g.settle(0); mine(g, 1)[0].x = l.x + 100; mine(g, 1)[0].y = l.y; mine(g, 1)[0].cyst = 2; g.recount();
+  g.learn(0, 1, 6); g.players[1].next = 2; g.players[1].evolve = 30;
+  const s = P.decode(P.encode(g, 0, 1, { w: 600, h: 600 }, []));
+  assert.equal(s.films.length, 1); assert.equal(s.films[0].owner, 0); assert.equal(s.film.mode, 2); assert.equal(s.sig.mode, 1); assert.equal(s.pact.mode, 1); assert.equal(s.pact.who, 1);
+  assert.equal(s.players[1].mine, 1); assert.equal(s.players[1].form, 2); assert.equal(s.players[1].formed, false); assert.equal(s.players[1].evolve, 30);
+  assert.equal(s.cells.find(c => c.owner === 1).cyst, true); assert.equal(s.cells.filter(c => c.settled).length, 4); assert.ok(p);
+});

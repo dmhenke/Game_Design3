@@ -12,7 +12,7 @@ You steer one marked unit. Its parents and siblings follow loosely and forage on
 |---|---|---|---|
 | Feeds on | Nutrients in the agar | Its prey classes, by engulfing them; algae also use light | Nothing |
 | Reproduces by | Binary fission, automatic after about 3 nutrients | Mitosis, or mating with another lineage's eukaryote | Infecting a host and bursting it |
-| Round button | Conjugate: recruit wild bacteria, or copy a gene from a rival colony | Divide or Mate | Burst now, or wait for more copies |
+| Main button | Conjugate: recruit wild bacteria, or copy a gene from a rival colony | Divide or Mate | Burst now, or wait for more copies |
 | Life cycle | Newborn, adult, division; Bacillus can form a spore | Newborn, adult, division or mating | Virion, infection, ripening, burst |
 
 ### Starting types
@@ -60,6 +60,41 @@ The order holds for every pair of starting types; the tests check it. Mutations 
 
 The winner earns nucleotides in proportion to the loser's size and difficulty. Difficulty rises with a wild cell's level and with every mutation the loser carries. Cells that die from the environment leave nucleotides for anyone.
 
+## Signature abilities
+
+| Organism | Ability | Effect | Cooldown |
+|---|---|---|---|
+| Prokaryote | Toxin | Wounds and pushes away every cell around the led unit; about a third as strong against classes it does not target | 30 s |
+| Eukaryote | Cyst | Nearby units of the lineage close up for 4 seconds: nothing harms them, they heal, and they barely move | 32 s |
+| Virus | Rest | Infections pause for 7 seconds, hidden from rivals and safe; the burst is then up to 50% larger | 30 s |
+
+## Biofilms
+
+The Settle button leaves relatives behind (4 bacteria, 2 eukaryotes, or 5 virions) as a biofilm, up to two per player. It earns points and nucleotides, cuts damage to the lineage's units inside by 40%, and helps them resist viruses and engulfing. Rivals inside wear it down, and whoever breaks it takes 6 nucleotides. It also dissolves when no settlers are left or the agar dries. Pressing the button inside your own biofilm calls the settlers back.
+
+## Adaptive immunity
+
+A lineage remembers which rival attacks it. After enough losses to the same rival, that rival's attacks lose 15%, then 30%, then 45% of their effect. The memory fades slowly. Blue bars beside a name on the scoreboard show your level against that player. Viruses adapt too: hosts that keep digesting them do so less often.
+
+## Evolution paths
+
+Each organism has two paths. Three different mutations from one path start the change to a final form, which takes 45 seconds and longer each time the led unit dies. Everyone is told when it starts. A lineage gets one final form per match, marked by a golden halo.
+
+| Organism | Final form | Path | Benefit | Drawback |
+|---|---|---|---|---|
+| Prokaryote | Superbug | Exotoxin, Capsule, CRISPR, Biofilm | Stronger, wider toxin burst; 25% less damage | Divides on 10% more food |
+| Prokaryote | Swarmer | Flagella, Lean metabolism, Sex pilus, Quorum sensing | 20% faster; divides on 18% less food | 15% less health |
+| Eukaryote | Apex predator | Cytoskeleton, Mitochondria, Lysosomes, Feeding current | Engulfs and bites 40% faster; 15% more energy | Takes 10% more damage |
+| Eukaryote | Living fortress | Pellicle, Fast cell cycle, RNA interference, Pattern receptors, Meiosis | 40% more health; longer cysts | 8% slower |
+| Virus | Pandemic strain | Attachment proteins, Host jump, Tough capsid, Acid-stable or Base-stable coat | Lasts 35% longer, 10% faster, attaches from farther away | 8% fewer virions |
+| Virus | Hyperlytic strain | Bigger burst, Fast replicase, Stealth coat, Prophage | 30% more virions; hosts ripen 10% sooner | Lasts 10% less |
+
+Defeating a final form also pays more nucleotides.
+
+## Symbiosis
+
+When two players' led units are close, either can offer a pact, and the other accepts with one tap. Partners cannot harm each other, and both earn nucleotides while it lasts. If it holds for 60 seconds, each gains 12 more. After 8 seconds, either partner can turn parasite (two taps) and steal 40% of the other's savings, at least 8. The parasite is marked for 40 seconds, raids on it pay double, the victim gains adaptive immunity against it, and it cannot form a new pact for 80 seconds.
+
 ## Rivalry between players
 
 - **Raids.** Destroying a rival's unit pays extra points. If it is the unit the rival steers, the raider also takes 25% of the rival's saved nucleotides (at least 3, if there are that many).
@@ -94,6 +129,9 @@ Wild cells are the same types that players choose from. They level up as the mat
 
 ### Where the biology is simplified
 
+- Real colicins are usually released when the producing cell bursts; here the led bacterium survives.
+- Viruses do not form true biofilms, though HTLV-1 gathers in biofilm-like assemblies on infected cells (Pais-Correia et al., Nature Medicine 2010;16:83-89). The game treats both alike.
+- A resting virus stands for lysogeny. A real prophage can stay for many generations, and does not store up virions.
 - Virions drift where the player steers, and faster than cells swim. Real virions have no propulsion and move by diffusion.
 - Viruses are the most fragile here by design. Many real capsids survive drying or acid better than bacteria do.
 - Host jump can take a virus from bacteria to eukaryotes or back. No known virus infects both.
@@ -102,6 +140,16 @@ Wild cells are the same types that players choose from. They level up as the mat
 - Times are compressed: a full burst takes about 4 to 5 seconds here.
 - Mating gives one offspring and may copy one mutation from the partner, in place of full meiosis and syngamy.
 - Any lineage can spend nucleotides on a chosen mutation. Real mutations are random, and selection does the choosing.
+
+## On a phone
+
+- The left thumb steers from wherever it lands. The four round buttons sit on an arc under the right thumb, and all buttons work while the other thumb steers.
+- Messages and missions stay above your unit, and the camera sits slightly low to make room.
+- If drawing is slow, the game lowers its sharpness in steps until it is smooth.
+- Android phones switch to full screen. On an iPhone, add the page to the home screen for the same effect.
+- Android phones vibrate for button presses and for losing your unit; iPhones do not offer this to web pages.
+
+Keyboard: arrow keys or WASD to steer, Space for the main button, Q ability, F biofilm, R pact, E mutations.
 
 ## Play and develop
 
